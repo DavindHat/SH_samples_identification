@@ -3,10 +3,15 @@ numpy>=1.26,<3
 opencv-python>=4.10,<5
 scipy>=1.12,<2
 # ВАЖНО: pydantic и pydantic-core всегда устанавливаются ПАРНО (см. README, раздел «Установка»).
-# Несогласованная пара (например, pydantic 2.14 + старый pydantic_core) даёт ошибку
-# ImportError: cannot import name 'ArgsKwargs' from 'pydantic_core._pydantic_core'.
-pydantic==2.11.7
-pydantic-core==2.33.2
+# Несогласованная/повреждённая пара даёт ошибки:
+#   ImportError: cannot import name 'ArgsKwargs' from 'pydantic_core._pydantic_core'
+#   ModuleNotFoundError: No module named 'pydantic_core._pydantic_core'
+# Для Windows x64 под Python 3.10-3.12 для этой пары существуют готовые бинарные
+# wheels; установка ведётся с флагом --only-binary=:all:, чтобы pip НИКОГДА не
+# пытался собирать pydantic-core из исходников (для сборки нужен Rust, а ошибка
+# выглядит как "Failed building wheel for pydantic-core").
+pydantic==2.9.2
+pydantic-core==2.23.4
 pydantic-settings>=2.6,<3
 PyYAML>=6.0.2,<7
 huey>=2.5.3,<3

@@ -11,8 +11,11 @@ dependencies = [
     "numpy>=2.1,<3",
     "opencv-python>=4.11,<5",
     "scipy>=1.14.1,<2",
-    "pydantic==2.11.7",
-    "pydantic-core==2.33.2",
+    # Строго согласованная пара (pydantic 2.9.2 требует ровно pydantic-core 2.23.4).
+    # Для Windows x64 / Python 3.10-3.12 есть готовые бинарные wheels; установка —
+    # с --only-binary=:all: (см. scripts/*.bat), чтобы не собирать pydantic-core из исходников.
+    "pydantic==2.9.2",
+    "pydantic-core==2.23.4",
     "pydantic-settings>=2.6,<3",
     "PyYAML>=6.0.2,<7",
     "huey>=2.5.3,<3",

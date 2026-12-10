@@ -46,7 +46,7 @@
 | opencv-python | чтение изображений, обработка |
 | matplotlib | рендеринг оверлеев |
 | pandas, openpyxl | таблицы, отчёты CSV/XLSX |
-| pydantic==2.11.7, pydantic-core==2.33.2 | модели конфигурации/результатов (устанавливаются строго парой, см. «Устранение неполадок») |
+| pydantic==2.9.2, pydantic-core==2.23.4 | модели конфигурации/результатов (устанавливаются строго парой и только бинарными wheels, см. «Устранение неполадок») |
 | pydantic-settings, python-dotenv | настройки из `.env` |
 | PyYAML | YAML-конфиги |
 | huey | очередь задач (SQLite/Redis) |
@@ -75,19 +75,27 @@ cd C:\sh-analyzer
 py -3 -m venv .venv
 .venv\Scripts\activate
 python -m pip install --upgrade pip
-pip install -e ".[gui]"
+pip install --only-binary=:all: -e ".[gui]"
+python scripts\_smoke.py
 copy .env.example .env
 ```
+
+Флаг `--only-binary=:all:` обязателен: он запрещает pip собирать пакеты из
+исходников (для `pydantic-core` это потребовало бы Rust). Все зависимости
+проекта имеют готовые wheels для Windows x64 / Python 3.10–3.12.
 
 Только CLI без GUI: `pip install -r requirements.txt && pip install -e .`
 
 > **Важно про pydantic.** Пакеты `pydantic` и `pydantic-core` жёстко связаны по
-> версиям. Если в окружении оказалась несогласованная пара (например,
-> `pydantic 2.14.x`, а внутри `pydantic_core` — старая сборка), запуск падает с ошибкой
-> `ImportError: cannot import name 'ArgsKwargs' from 'pydantic_core._pydantic_core'`.
+> версиям, а `pydantic-core` содержит бинарное ядро на Rust. Во всех скриптах
+> установка ведётся флагом `--only-binary=:all:` — используются **только готовые
+> бинарные wheels**, компилятор (Rust/MSVC) не требуется, поэтому сборка вида
+> `ERROR: Failed building wheel for pydantic-core` невозможна в принципе.
 > В `requirements.txt` и `pyproject.toml` версии закреплены парой
-> (`pydantic==2.11.7` + `pydantic-core==2.33.2`). Если ошибка всё же возникает,
-> переустановите пару принудительно (см. раздел «Устранение неполадок»).
+> (`pydantic==2.9.2` + `pydantic-core==2.23.4`) под Python 3.10–3.12 (64-бит).
+> Если импорт всё же падает (файл `_pydantic_core.pyd` мог быть заблокирован
+> антивирусом при распаковке), запустите `scripts\fix_pydantic.bat` —
+> отключать антивирус не нужно (см. раздел «Устранение неполадок»).
 
 ## Запуск
 
@@ -227,26 +235,42 @@ scripts\fix_pydantic.bat
 
 ### `ImportError: cannot import name 'ArgsKwargs' ...` / `ModuleNotFoundError: No module named 'pydantic_core._pydantic_core'`
 
-Причина — рассогласованная или повреждённая пара `pydantic` / `pydantic-core` в
-виртуальном окружении. Оба варианта ошибки означают одно: бинарный модуль
-`_pydantic_core.pyd` отсутствует или повреждён (обычно антивирус/SmartScreen
-блокирует его при распаковке wheel, либо установка была прервана). Обычный
-`pip install --upgrade pydantic pydantic-core` **не помогает**, т.к. pip видит
-«правильные» версии в метаданных и ничего не переустанавливает. Исправление —
-полное удаление с принудительной переустановкой без кэша:
+Причина — отсутствующий или повреждённый бинарный модуль `_pydantic_core.pyd`
+в виртуальном окружении. Чаще всего его блокирует антивирус/SmartScreen при
+распаковке wheel либо установка была прервана. Реже pip пытается собрать
+`pydantic-core` из исходников и падает с `Failed building wheel for
+pydantic-core` (нет Rust) — это бывает, когда установка шла без ограничения на
+бинарные пакеты или для версии pydantic, под которую нет wheels на вашей
+версии Python.
+
+Обычный `pip install --upgrade pydantic pydantic-core` **не помогает**, т.к. pip
+видит «правильные» версии в метаданных и ничего не переустанавливает.
+Исправление — полное удаление + принудительная переустановка **только
+бинарными wheels** (компиляция не выполняется, антивирус отключать не нужно):
 
 ```bat
 .venv\Scripts\activate
 pip uninstall -y pydantic pydantic-core pydantic-settings
 pip cache purge
-pip install --no-cache-dir --force-reinstall "pydantic==2.11.7" "pydantic-core==2.33.2" "pydantic-settings>=2.6,<3"
+pip install --no-cache-dir --force-reinstall --only-binary=:all: "pydantic==2.9.2" "pydantic-core==2.23.4" "pydantic-settings>=2.6,<3"
 python -c "import pydantic, pydantic_core; print(pydantic.VERSION, pydantic_core.__version__)"
 ```
 
+или просто запустите `scripts\fix_pydantic.bat` (он делает то же самое и
+показывает подсказки).
+
 Важные замечания для Windows:
-- Добавьте папку проекта (особенно `.venv\Lib\site-packages`) в исключения
-  **Windows Defender / антивируса** — файл `_pydantic_core.pyd` часто
-  quarantined именно там.
+- Флаг `--only-binary=:all:` гарантирует, что pip скачает готовый wheel и **не
+  будет ничего собирать** — Rust/Visual Studio Build Tools не нужны.
+- Если установка прошла, но импорт сразу после неё падает — почти наверняка
+  `_pydantic_core.pyd` был удалён антивирусом **после** распаковки. Отключать
+  антивирус не требуется: откройте *Безопасность Windows → Защита от вирусов →
+  Журнал защиты*, найдите запись про `_pydantic_core.pyd`, выберите
+  «Разрешить на устройстве», затем добавьте папку проекта (особенно
+  `.venv\Lib\site-packages`) в исключения и повторите `fix_pydantic.bat`.
+- Убедитесь, что используется **64-битный Python 3.10–3.12**: для 3.13+ под
+  закреплённую пару pydantic 2.9.2 колёс может не быть, и pip полезет в сборку
+  из исходников. Проверка: `.venv\Scripts\python -c "import sys; print(sys.version)"`.
 - Если и после этого импорт падает — удалите папку `.venv` целиком
   (`rmdir /s /q .venv`) и выполните `scripts\make_env.bat` заново.
 - Не устанавливайте пакеты через системный `pip`, находясь внутри venv, без
