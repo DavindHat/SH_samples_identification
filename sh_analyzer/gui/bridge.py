@@ -107,13 +107,19 @@ class QueueBridge(QObject):
             self._timer.stop()
 
     def poll_finished(self) -> None:
-        """Проверить журнал истории и послать сигнал по новым завершённым задачам."""
+        """Проверить журнал/папку результатов и послать сигнал по новым завершённым задачам."""
         try:
             from ..queue.task import list_history
 
             rows = list_history(limit=300)
         except Exception:  # noqa: BLE001
             return
+        try:
+            from .history_tab import HistoryTab
+
+            rows = HistoryTab._merge_file_results(rows)
+        except Exception:  # noqa: BLE001
+            pass
         if not self._primed:
             # При старте не считаем «новыми» уже завершённые ранее задачи
             self._seen = {r["task_id"] for r in rows if r.get("status") != "queued"}

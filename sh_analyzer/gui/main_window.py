@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -84,6 +84,28 @@ class MainWindow(QMainWindow):
 
         self.bridge.start_polling()
         self._refresh_queue_status()
+
+        # Автообновление предпросмотра: свежие результаты из папки появляются в интерфейсе
+        self._rescan_timer = QTimer(self)
+        self._rescan_timer.setInterval(5000)
+        self._rescan_timer.timeout.connect(self._autorefresh_results)
+        self._rescan_timer.start()
+
+    def _autorefresh_results(self) -> None:
+        """Если пользователь ещё ничего не открыл — показать самый свежий результат из папки."""
+        if self.results_tab.result is not None:
+            return
+        try:
+            from ..store.results_index import list_result_files
+
+            rows = list_result_files(self.out_dir, limit=1)
+        except Exception:  # noqa: BLE001
+            return
+        if rows:
+            r = rows[0]
+            res = r.get("_result")
+            if res is not None:
+                self.results_tab.show_result(res, r.get("overlay_path") or None)
 
     # ---------------- конфигурация ----------------
 
