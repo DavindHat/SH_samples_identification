@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 REM ============================================================
 REM  SH Analyzer - первичная настройка окружения (Windows)
 REM  Требуется Python 3.10+ (в PATH или py launcher)
@@ -33,7 +34,7 @@ if not exist .env copy .env.example .env >nul
 if not exist logs mkdir logs
 
 echo [4/4] Проверка установки ...
-python -c "import sh_analyzer, PySide6; print('OK: sh_analyzer + PySide6', PySide6.__version__)"
+python scripts\_smoke.py
 if errorlevel 1 (
     echo ОШИБКА: пакеты не импортируются.
     pause

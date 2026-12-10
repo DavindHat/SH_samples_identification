@@ -125,6 +125,7 @@ sh-analyzer-gui        :: или: python -m sh_analyzer.gui
 | `run_worker.bat` | Запуск воркера очереди Huey (нужен для задач из GUI) |
 | `run_watch.bat` | Слежение за `data/inbox`: новые сканы → очередь → архив |
 | `run_batch.bat <папка> [результаты]` | Синхронная пакетная обработка без GUI |
+| `fix_pydantic.bat` | Починка повреждённой/рассогласованной пары pydantic в `.venv` (см. «Устранение неполадок») |
 
 ### Командная строка (CLI)
 
@@ -204,26 +205,52 @@ ruff check sh_analyzer tests
 
 ## Устранение неполадок
 
-### `ImportError: cannot import name 'ArgsKwargs' from 'pydantic_core._pydantic_core'`
+### Быстрая самопроверка окружения
 
-Причина — несогласованная пара `pydantic` / `pydantic-core` в виртуальном
-окружении (обычно после частичного обновления или криво скачанного/повреждённого
-wheel-файла `pydantic_core`). Обычный `pip install --upgrade pydantic pydantic-core`
-может не помочь, т.к. pip считает версии «уже установленными». Исправление:
+Если GUI не запускается, сначала выполните диагностику — она по очереди
+проверяет импорты всех ключевых пакетов и модулей проекта и показывает, что
+именно сломано:
+
+```bat
+.venv\Scripts\python scripts\_smoke.py
+```
+
+Все строки должны быть `[OK]`. При `FAIL` на pydantic — см. следующий раздел.
+
+### Быстрая починка pydantic (рекомендуемый способ)
+
+Просто закройте GUI/worker и запустите готовый скрипт — он сам выполнит все шаги ниже:
+
+```bat
+scripts\fix_pydantic.bat
+```
+
+### `ImportError: cannot import name 'ArgsKwargs' ...` / `ModuleNotFoundError: No module named 'pydantic_core._pydantic_core'`
+
+Причина — рассогласованная или повреждённая пара `pydantic` / `pydantic-core` в
+виртуальном окружении. Оба варианта ошибки означают одно: бинарный модуль
+`_pydantic_core.pyd` отсутствует или повреждён (обычно антивирус/SmartScreen
+блокирует его при распаковке wheel, либо установка была прервана). Обычный
+`pip install --upgrade pydantic pydantic-core` **не помогает**, т.к. pip видит
+«правильные» версии в метаданных и ничего не переустанавливает. Исправление —
+полное удаление с принудительной переустановкой без кэша:
 
 ```bat
 .venv\Scripts\activate
 pip uninstall -y pydantic pydantic-core pydantic-settings
 pip cache purge
-pip install --force-reinstall "pydantic==2.11.7" "pydantic-core==2.33.2" "pydantic-settings>=2.6,<3"
-python -c "import pydantic; print(pydantic.VERSION)"
+pip install --no-cache-dir --force-reinstall "pydantic==2.11.7" "pydantic-core==2.33.2" "pydantic-settings>=2.6,<3"
+python -c "import pydantic, pydantic_core; print(pydantic.VERSION, pydantic_core.__version__)"
 ```
 
-Если ошибка повторяется при установке именно `pydantic 2.14.x`, обновите pip
-(`python -m pip install --upgrade pip`) и повторите — проблема часто возникает из-за
-обрванного/неполного файла `_pydantic_core.pyd` (антивирус может блокировать его
-при распаковке). В крайнем случае удалите папку `.venv` и выполните
-`scripts\make_env.bat` заново.
+Важные замечания для Windows:
+- Добавьте папку проекта (особенно `.venv\Lib\site-packages`) в исключения
+  **Windows Defender / антивируса** — файл `_pydantic_core.pyd` часто
+  quarantined именно там.
+- Если и после этого импорт падает — удалите папку `.venv` целиком
+  (`rmdir /s /q .venv`) и выполните `scripts\make_env.bat` заново.
+- Не устанавливайте пакеты через системный `pip`, находясь внутри venv, без
+  активации — используйте `.venv\Scripts\python.exe -m pip ...`.
 
 Проверить согласованность версий можно так — версия `pydantic-core` должна
 совпасть с указанной в зависимостях установленного `pydantic`:
