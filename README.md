@@ -46,7 +46,8 @@
 | opencv-python | чтение изображений, обработка |
 | matplotlib | рендеринг оверлеев |
 | pandas, openpyxl | таблицы, отчёты CSV/XLSX |
-| pydantic, pydantic-settings | модели конфигурации/результатов, настройки из .env |
+| pydantic==2.11.7, pydantic-core==2.33.2 | модели конфигурации/результатов (устанавливаются строго парой, см. «Устранение неполадок») |
+| pydantic-settings, python-dotenv | настройки из `.env` |
 | PyYAML | YAML-конфиги |
 | huey | очередь задач (SQLite/Redis) |
 | watchdog | слежение за папкой inbox |
@@ -79,6 +80,14 @@ copy .env.example .env
 ```
 
 Только CLI без GUI: `pip install -r requirements.txt && pip install -e .`
+
+> **Важно про pydantic.** Пакеты `pydantic` и `pydantic-core` жёстко связаны по
+> версиям. Если в окружении оказалась несогласованная пара (например,
+> `pydantic 2.14.x`, а внутри `pydantic_core` — старая сборка), запуск падает с ошибкой
+> `ImportError: cannot import name 'ArgsKwargs' from 'pydantic_core._pydantic_core'`.
+> В `requirements.txt` и `pyproject.toml` версии закреплены парой
+> (`pydantic==2.11.7` + `pydantic-core==2.33.2`). Если ошибка всё же возникает,
+> переустановите пару принудительно (см. раздел «Устранение неполадок»).
 
 ## Запуск
 
@@ -192,6 +201,47 @@ pip install -r requirements-dev.txt
 pytest                # все тесты (синтетические изображения, реальные сканы не нужны)
 ruff check sh_analyzer tests
 ```
+
+## Устранение неполадок
+
+### `ImportError: cannot import name 'ArgsKwargs' from 'pydantic_core._pydantic_core'`
+
+Причина — несогласованная пара `pydantic` / `pydantic-core` в виртуальном
+окружении (обычно после частичного обновления или криво скачанного/повреждённого
+wheel-файла `pydantic_core`). Обычный `pip install --upgrade pydantic pydantic-core`
+может не помочь, т.к. pip считает версии «уже установленными». Исправление:
+
+```bat
+.venv\Scripts\activate
+pip uninstall -y pydantic pydantic-core pydantic-settings
+pip cache purge
+pip install --force-reinstall "pydantic==2.11.7" "pydantic-core==2.33.2" "pydantic-settings>=2.6,<3"
+python -c "import pydantic; print(pydantic.VERSION)"
+```
+
+Если ошибка повторяется при установке именно `pydantic 2.14.x`, обновите pip
+(`python -m pip install --upgrade pip`) и повторите — проблема часто возникает из-за
+обрванного/неполного файла `_pydantic_core.pyd` (антивирус может блокировать его
+при распаковке). В крайнем случае удалите папку `.venv` и выполните
+`scripts\make_env.bat` заново.
+
+Проверить согласованность версий можно так — версия `pydantic-core` должна
+совпасть с указанной в зависимостях установленного `pydantic`:
+
+```bat
+pip show pydantic | findstr Requires
+pip show pydantic-core | findstr Version
+```
+
+### GUI не запускается / пустое окно на Windows
+
+Убедитесь, что установлен **Microsoft Visual C++ Redistributable 2015-2022 (x64)** —
+без него PySide6 не работает. Скачайте с сайта Microsoft («Visual Studio Runtime»).
+
+### Задачи ставятся в очередь, но не выполняются
+
+Не запущен worker. Выполните `scripts\run_worker.bat` (или
+`huey_consumer sh_analyzer.queue.task.huey -w 2`) и держите окно открытым.
 
 ## Лицензия
 
