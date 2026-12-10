@@ -1,7 +1,13 @@
-"""Вкладка «История»: журнал задач из SQLite + повторный просмотр результатов."""
+"""Вкладка «История»: журнал задач (SQLite) + результаты из папки вывода.
+
+Список строится из двух источников: журнал очереди (data/index.db) и JSON-файлы
+в папке результатов. Второй источник гарантирует, что готовые результаты видны в
+интерфейсе даже если GUI и воркер используют разные БД/рабочие папки.
+"""
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
@@ -59,9 +65,12 @@ class HistoryTab(QWidget):
         self.btn_cancel.setToolTip("Удалить из очереди задачу, ещё не начатую воркером.")
         self.btn_cancel.clicked.connect(self._cancel_selected)
         self.btn_clear = QPushButton("Очистить журнал")
-        self.btn_clear.setToolTip("Удалить все записи из таблицы истории (файлы результатов не трогаются).")
+        self.btn_clear.setToolTip(
+            "Удалить записи из журнала истории (файлы результатов не трогаются).\n"
+            "Записи, найденные в папке результатов, останутся в списке, пока лежат файлы.")
         self.btn_clear.clicked.connect(self._clear_history)
-        self.lbl_hint = QLabel("Двойной клик по строке — открыть результат.")
+        self.lbl_hint = QLabel("Двойной клик по строке — открыть результат. "
+                               "Список обновляется автоматически каждые 4 с.")
         self.lbl_hint.setProperty("dim", True)
 
         btns = QHBoxLayout()
@@ -86,8 +95,10 @@ class HistoryTab(QWidget):
             from ..queue.task import list_history
 
             self._rows = list_history(limit=300)
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            logging.getLogger(__name__).warning("Журнал очереди недоступен: %s", e)
             self._rows = []
+        self._rows = self._merge_file_results(self._rows)
         self.table.setRowCount(len(self._rows))
         for i, r in enumerate(self._rows):
             status = r.get("status") or ""
@@ -109,6 +120,37 @@ class HistoryTab(QWidget):
                 it.setData(Qt.ItemDataRole.UserRole, r.get("task_id"))
                 self.table.setItem(i, j, it)
 
+    @staticmethod
+    def _merge_file_results(rows: list[dict]) -> list[dict]:
+        """Добавить результаты из папки вывода, отсутствующие в журнале очереди."""
+        try:
+            from ..settings import get_settings
+            from ..store.results_index import list_result_files
+
+            file_rows = list_result_files(get_settings().results_dir, limit=300)
+        except Exception as e:  # noqa: BLE001
+            logging.getLogger(__name__).warning("Не удалось прочитать папку результатов: %s", e)
+            return rows
+        done_names = {Path(r.get("file") or "").name.lower()
+                      for r in rows if r.get("status") == "done"}
+        done_jsons = set()
+        for r in rows:
+            if r.get("status") == "done":
+                out_dir = r.get("out_dir") or ""
+                stem = Path(r.get("file") or "").stem
+                done_jsons.add((out_dir, f"{stem}.json"))
+        merged = list(rows)
+        for fr in file_rows:
+            key = (fr.get("out_dir", ""), Path(fr.get("file") or "").stem + ".json")
+            name = Path(fr.get("file") or "").name.lower()
+            if name in done_names or key in done_jsons:
+                continue
+            merged.append(fr)
+            done_names.add(name)
+        merged.sort(key=lambda r: r.get("finished_at") or r.get("created_at") or "",
+                    reverse=True)
+        return merged[:400]
+
     def _selected_row(self) -> dict | None:
         items = self.table.selectedItems()
         if not items:
@@ -123,12 +165,22 @@ class HistoryTab(QWidget):
         r = self._selected_row()
         if not r:
             return
-        res = None
-        if r.get("result_json"):
+        res = r.get("_result")  # строка из папки результатов (results_index)
+        if res is None and r.get("result_json"):
             try:
                 res = ScanResult.model_validate(json.loads(r["result_json"]))
-            except Exception:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
+                logging.getLogger(__name__).warning("Не удалось прочитать result_json: %s", e)
                 res = None
+        if res is None and r.get("out_dir"):
+            # страховка: попробовать JSON рядом с папкой результата
+            stem = Path(r.get("file") or "").stem
+            p = Path(r["out_dir"]) / f"{stem}.json"
+            if p.exists():
+                try:
+                    res = ScanResult.model_validate(json.loads(p.read_text(encoding="utf-8")))
+                except Exception:  # noqa: BLE001
+                    res = None
         self.on_open_result(res, r.get("overlay_path"), r)
 
     def _open_folder(self) -> None:
@@ -147,6 +199,9 @@ class HistoryTab(QWidget):
         r = self._selected_row()
         if not r:
             self.lbl_hint.setText("Выберите строку задачи.")
+            return
+        if str(r.get("task_id", "")).startswith("file:"):
+            self.lbl_hint.setText("Это запись из папки результатов — отменять нечего.")
             return
         if r.get("status") != "queued":
             self.lbl_hint.setText("Отменить можно только задачу со статусом «в очереди».")
@@ -186,11 +241,15 @@ class HistoryTab(QWidget):
         """Собрать зоны всех завершённых задач и сохранить в CSV."""
         rows = []
         for r in self._rows:
-            if r.get("status") != "done" or not r.get("result_json"):
+            if r.get("status") != "done":
                 continue
-            try:
-                res = ScanResult.model_validate(json.loads(r["result_json"]))
-            except Exception:  # noqa: BLE001
+            res = r.get("_result")
+            if res is None and r.get("result_json"):
+                try:
+                    res = ScanResult.model_validate(json.loads(r["result_json"]))
+                except Exception:  # noqa: BLE001
+                    continue
+            if res is None:
                 continue
             from .results import result_to_records
 
