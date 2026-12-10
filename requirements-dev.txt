@@ -1,4 +1,7 @@
 -r requirements.txt
+# GUI (десктоп-приложение)
+PySide6>=6.7,<7
+# Тесты и линтеры
 pytest>=8.3
 pytest-cov>=5.0
 ruff>=0.7
