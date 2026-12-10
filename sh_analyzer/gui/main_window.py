@@ -182,7 +182,7 @@ class MainWindow(QMainWindow):
         orow.addWidget(self.out_edit, 1)
         orow.addWidget(btn_out)
         ol.addLayout(orow)
-        self.btn_enqueue = QPushButton("Поставить в очередь Huey")
+        self.btn_enqueue = QPushButton("Отправить в работу Huey")
         self.btn_enqueue.setObjectName("primary")
         self.btn_enqueue.clicked.connect(self._enqueue_all)
         self.btn_open_results = QPushButton("Открыть папку результатов")
