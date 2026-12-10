@@ -111,6 +111,14 @@ def get_history_row(task_id: str) -> dict | None:
         return None
 
 
+def clear_history() -> int:
+    """Удалить все записи журнала (файлы результатов не трогаются). Возвращает число."""
+    with _connect() as con:
+        n = con.execute("DELETE FROM jobs").rowcount
+    logger.info("Журнал истории очищен (%d записей)", n)
+    return n
+
+
 def queue_counts() -> dict:
     """Приблизительная статистика очереди для статус-бара."""
     counts = {"queued": 0, "done": 0, "error": 0}
@@ -160,6 +168,24 @@ def analyze_task(path: str, cfg_dict: dict, out_dir: str, config_path: str | Non
         history_finish(task_id, STATUS_ERROR, error=str(e))
         logger.exception("Задача %s завершилась ошибкой", task_id)
         raise
+
+
+def cancel_task(task_id: str) -> bool:
+    """Отменить задачу, ещё не взятую воркером.
+
+    Huey 2.x/3.x: ``revoke_by_id`` помечает задачу отозванной — потребитель её
+    пропустит. Если задача уже выбрана из очереди (в работе), revoke не поможет:
+    возвращаем False и ничего не меняем в журнале.
+    """
+    try:
+        removed = bool(huey.revoke_by_id(task_id))
+    except Exception:  # noqa: BLE001
+        logger.exception("Не удалось отозвать задачу %s", task_id)
+        return False
+    if removed:
+        history_finish(task_id, STATUS_ERROR, error="Отменено пользователем")
+        logger.info("Задача %s отменена", task_id)
+    return removed
 
 
 def load_result_from_history(task_id: str):

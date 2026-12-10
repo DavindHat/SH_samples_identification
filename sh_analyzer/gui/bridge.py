@@ -129,9 +129,9 @@ class QueueBridge(QObject):
 
     def cancel(self, task_id: str) -> bool:
         try:
-            from ..queue.task import huey
+            from ..queue.task import cancel_task
 
-            return bool(huey.cancel_by_task_id(task_id))
+            return cancel_task(task_id)
         except Exception:  # noqa: BLE001
             return False
 
@@ -139,7 +139,7 @@ class QueueBridge(QObject):
         try:
             from ..queue.task import huey
 
-            return len(list(huey.pending()))
+            return int(huey.pending_count())
         except Exception:  # noqa: BLE001
             return 0
 
