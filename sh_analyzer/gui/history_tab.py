@@ -55,11 +55,18 @@ class HistoryTab(QWidget):
         self.btn_folder.clicked.connect(self._open_folder)
         self.btn_export = QPushButton("Экспорт всех зон в CSV")
         self.btn_export.clicked.connect(self._export_all)
+        self.btn_cancel = QPushButton("Отменить задачу")
+        self.btn_cancel.setToolTip("Удалить из очереди задачу, ещё не начатую воркером.")
+        self.btn_cancel.clicked.connect(self._cancel_selected)
+        self.btn_clear = QPushButton("Очистить журнал")
+        self.btn_clear.setToolTip("Удалить все записи из таблицы истории (файлы результатов не трогаются).")
+        self.btn_clear.clicked.connect(self._clear_history)
         self.lbl_hint = QLabel("Двойной клик по строке — открыть результат.")
         self.lbl_hint.setProperty("dim", True)
 
         btns = QHBoxLayout()
-        for b in (self.btn_refresh, self.btn_open, self.btn_folder, self.btn_export):
+        for b in (self.btn_refresh, self.btn_open, self.btn_folder, self.btn_export,
+                  self.btn_cancel, self.btn_clear):
             btns.addWidget(b)
         btns.addStretch(1)
         btns.addWidget(self.lbl_hint)
@@ -135,6 +142,45 @@ class HistoryTab(QWidget):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder.resolve())))
         except Exception:  # noqa: BLE001
             pass
+
+    def _cancel_selected(self) -> None:
+        r = self._selected_row()
+        if not r:
+            self.lbl_hint.setText("Выберите строку задачи.")
+            return
+        if r.get("status") != "queued":
+            self.lbl_hint.setText("Отменить можно только задачу со статусом «в очереди».")
+            return
+        from PySide6.QtWidgets import QMessageBox
+
+        from ..queue.task import cancel_task
+
+        if cancel_task(r["task_id"]):
+            self.lbl_hint.setText(f"Задача отменена: {Path(r.get('file') or '').name}")
+        else:
+            QMessageBox.information(
+                self, "Не удалось отменить",
+                "Задача уже могла быть взята воркером в работу — отмена невозможна.")
+        self.reload()
+
+    def _clear_history(self) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        if QMessageBox.question(
+                self, "Очистить журнал",
+                "Удалить все записи из журнала истории?\n"
+                "Файлы результатов (JSON/PNG/XLSX) удалены не будут.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            from ..queue.task import clear_history
+
+            clear_history()
+            self.lbl_hint.setText("Журнал истории очищен.")
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.critical(self, "Ошибка", f"Не удалось очистить журнал:\n{e}")
+        self.reload()
 
     def _export_all(self) -> None:
         """Собрать зоны всех завершённых задач и сохранить в CSV."""
