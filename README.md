@@ -57,51 +57,96 @@
 Полные версии — в `requirements.txt` (ядро) и `requirements-dev.txt`
 (ядро + GUI + тесты/линтеры).
 
-## Установка (Windows, быстрый путь)
+## Быстрый старт с GUI (пошагово)
 
-1. Клонируйте репозиторий (или скопируйте папку проекта), например в
-   `C:\sh-analyzer`, и перейдите в неё в проводнике.
-2. Дважды щёлкните **`scripts\make_env.bat`** — скрипт:
-   - создаст виртуальное окружение `.venv`;
-   - выполнит `pip install -e ".[gui]"` (все зависимости + PySide6);
-   - скопирует `.env.example` → `.env`;
-   - проверит импорт пакетов.
-3. Готово. Запуск — см. ниже.
+Ниже — полная инструкция для пользователя Windows. Команда выполняются в
+обычном `cmd` (или PowerShell) из корня проекта. Отключать антивирус НЕ нужно.
 
-Ручная установка (эквивалент скрипта):
+### Шаг 0. Что должно быть установлено на компьютере
+
+| Компонент | Требования | Где взять |
+|---|---|---|
+| ОС | Windows 10/11, 64-бит | — |
+| Python | **3.10 – 3.12, обязательно 64-бит** (3.13+ не поддерживается — нужны сборки pydantic-core) | https://www.python.org/downloads/ , при установке отметьте «Add python.exe to PATH» |
+| Microsoft Visual C++ Redistributable 2015-2022 (x64) | обычно уже есть в системе | https://aka.ms/vs/17/release/vc_redist.x64.exe (нужен для PySide6/matplotlib) |
+| Компиляторы (Rust, MSVC) | **НЕ требуются** | все пакеты ставятся готовыми бинарными wheels |
+
+Проверка разрядности и версии Python:
 
 ```bat
-cd C:\sh-analyzer
+py -3 -c "import sys, struct; print(sys.version, struct.calcsize('P')*8, 'bit')"
+```
+
+Должно быть: версия 3.10–3.12 и `64 bit`. Если вывод `32 bit` — переустановите
+Python, выбрав 64-битный установщик.
+
+### Шаг 1. Получите проект
+
+Склонируйте репозиторий или скопируйте папку проекта, например, в
+`C:\SH_samples_identification`, и откройте командную строку в этой папке:
+
+```bat
+cd C:\SH_samples_identification
+```
+
+### Шаг 2. Установите окружение (один раз)
+
+Дважды щёлкните **`scripts\make_env.bat`** (или выполните его из консоли).
+Скрипт сам:
+
+1. создаёт виртуальное окружение `.venv`;
+2. обновляет pip;
+3. ставит ВСЕ зависимости **только бинарными wheels**
+   (`pip install --only-binary=:all: -e ".[gui]"` — numpy, opencv-python, scipy,
+   pydantic 2.9.2 + pydantic-core 2.23.4, pydantic-settings, PyYAML, huey,
+   matplotlib, openpyxl, watchdog, pandas, python-dotenv, PySide6);
+4. копирует `.env.example` → `.env`, создаёт папку `logs`;
+5. запускает самопроверку `python scripts\_smoke.py` — в выводе не должно быть
+   строк `[FAIL]` / `[MISSING]` (проверяются импорты pydantic, numpy/opencv/scipy,
+   huey, pandas, matplotlib, watchdog, PySide6 и модулей sh_analyzer).
+
+Ручной эквивалент (если предпочитаете консоль):
+
+```bat
 py -3 -m venv .venv
 .venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install --only-binary=:all: -e ".[gui]"
-python scripts\_smoke.py
+.venv\Scripts\python scripts\_smoke.py
 copy .env.example .env
 ```
 
-Флаг `--only-binary=:all:` обязателен: он запрещает pip собирать пакеты из
-исходников (для `pydantic-core` это потребовало бы Rust). Все зависимости
-проекта имеют готовые wheels для Windows x64 / Python 3.10–3.12.
+> Флаг `--only-binary=:all:` обязателен: он запрещает pip собирать пакеты из
+> исходников (сборка `pydantic-core` потребовала бы Rust — ошибка выглядела бы
+> как `Failed building wheel for pydantic-core`). В `requirements.txt` и
+> `pyproject.toml` пара версий уже закреплена (`pydantic==2.9.2` +
+> `pydantic-core==2.23.4`), для неё всегда есть готовые wheels под
+> Windows x64 / Python 3.10–3.12.
 
-Только CLI без GUI: `pip install -r requirements.txt && pip install -e .`
+Если на шаге 5 проверка падает по pydantic — выполните **Шаг 5** ниже.
 
-> **Важно про pydantic.** Пакеты `pydantic` и `pydantic-core` жёстко связаны по
-> версиям, а `pydantic-core` содержит бинарное ядро на Rust. Во всех скриптах
-> установка ведётся флагом `--only-binary=:all:` — используются **только готовые
-> бинарные wheels**, компилятор (Rust/MSVC) не требуется, поэтому сборка вида
-> `ERROR: Failed building wheel for pydantic-core` невозможна в принципе.
-> В `requirements.txt` и `pyproject.toml` версии закреплены парой
-> (`pydantic==2.9.2` + `pydantic-core==2.23.4`) под Python 3.10–3.12 (64-бит).
-> Если импорт всё же падает (файл `_pydantic_core.pyd` мог быть заблокирован
-> антивирусом при распаковке), запустите `scripts\fix_pydantic.bat` —
-> отключать антивирус не нужно (см. раздел «Устранение неполадок»).
+### Шаг 3. Настройте пути (по желанию)
 
-## Запуск
+Откройте `.env` в блокноте. По умолчанию всё лежит внутри папки проекта и
+менять не обязательно:
 
-### Графический интерфейс (основной способ)
+```ini
+SH_DATA_DIR=data            # корень данных
+SH_INBOX_DIR=data/inbox     # сюда складывают новые сканы (watchdog)
+SH_RESULTS_DIR=data/results # результаты
+SH_INDEX_DB=data/index.db   # история задач (SQLite)
+SH_QUEUE_DB=data/sh_queue.db# очередь Huey (SQLite)
+SH_CONFIG_PATH=config/default.yaml
+```
 
-- Двойной щелчок по **`scripts\run_gui.bat`**, либо из консоли:
+Основные параметры анализа (сегментация, детекция, порог площади зоны и т.п.)
+настраиваются без правки файлов — через вкладку «Анализ» → «Редактор настроек…»
+(можно сохранить свой YAML, например `config\my.yaml`, и выбрать его там же).
+
+### Шаг 4. Запустите GUI
+
+Проще всего — двойной щелчок по **`scripts\run_gui.bat`** (откроется окно без
+консоли). Из консоли:
 
 ```bat
 .venv\Scripts\activate
@@ -118,11 +163,52 @@ sh-analyzer-gui        :: или: python -m sh_analyzer.gui
 - **История** — журнал задач из SQLite (`data/index.db`): статус, число
   образцов/зон; открытие результатов, отмена queued-задач, очистка журнала.
 
-> **Важно:** кнопки очереди («Поставить в очередь») только ставят задачу.
-> Чтобы задачи выполнялись, должен работать воркер — запустите
-> **`scripts\run_worker.bat`** (окно держите открытым). Для фоновой загрузки
-> сканеров дополнительно запустите **`scripts\run_watch.bat`** (следит за
-> `data/inbox`).
+Для проверки достаточно нажать «Обработать сейчас» — воркер для этого не нужен.
+
+### Шаг 5. (Только если что-то упало) Починка и самопроверка
+
+При ошибках `cannot import name 'ArgsKwargs' ...`,
+`No module named 'pydantic_core._pydantic_core'` или
+`Failed building wheel for pydantic-core`:
+
+```bat
+scripts\fix_pydantic.bat      :: переустанавливает пару pydantic бинарными wheels
+.venv\Scripts\python scripts\_smoke.py   :: самопроверка, не должно быть строк [FAIL] / [MISSING]
+```
+
+Отключать антивирус не требуется. Если `fix_pydantic.bat` снова падает — файл
+`_pydantic_core.pyd` мог блокироваться защитником Windows: откройте
+«Безопасность Windows → Защита от вирусов → Журнал защиты», восстановите файл и
+добавьте папку проекта в исключения, затем повторите. Крайний случай —
+`rmdir /s /q .venv` и заново `scripts\make_env.bat`. Подробности — в разделе
+«Устранение неполадок».
+
+### Шаг 6. Очередь и автообработка папки inbox (опционально)
+
+Кнопка «Поставить в очередь» только ставит задачу; выполнять её должен воркер.
+Запустите отдельным окном **`scripts\run_worker.bat`** (держите открытым; можно
+запустить несколько копий параллельно). Для автоматической обработки сканов,
+которые складывают в `data\inbox`, дополнительно запустите
+**`scripts\run_watch.bat`**.
+
+Типичный рабочий день оператора:
+
+```text
+1. scripts\run_worker.bat   (оставить открытым)
+2. scripts\run_watch.bat    (если сканеры скидывают файлы в data\inbox)
+3. scripts\run_gui.bat      (основная работа: Анализ -> Результаты -> История)
+```
+
+## Запуск без GUI (CLI) и вспомогательные скрипты
+
+Только CLI-версия (без PySide6):
+
+```bat
+py -3 -m venv .venv
+.venv\Scripts\activate
+pip install --only-binary=:all: -r requirements.txt
+pip install --only-binary=:all: -e .
+```
 
 ### Скрипты в `scripts/`
 
