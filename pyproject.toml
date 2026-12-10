@@ -42,4 +42,4 @@ ignore = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -p no:libtmux"  # libtmux-плагин ломает сбор на pytest>=9
