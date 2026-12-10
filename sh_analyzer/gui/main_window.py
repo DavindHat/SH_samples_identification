@@ -68,6 +68,7 @@ class MainWindow(QMainWindow):
 
         self.bridge = QueueBridge(self)
         self.bridge.enqueued.connect(self._on_enqueued)
+        self.bridge.localDone.connect(self._on_local_done)
         self.bridge.taskFinished.connect(self._on_task_finished)
         self.bridge.workerStarted.connect(self._on_worker_started)
 
@@ -182,11 +183,14 @@ class MainWindow(QMainWindow):
         orow.addWidget(self.out_edit, 1)
         orow.addWidget(btn_out)
         ol.addLayout(orow)
+        self.btn_run_now = QPushButton("Обработать сейчас")
+        self.btn_run_now.clicked.connect(self._run_now)
         self.btn_enqueue = QPushButton("Поставить в очередь Huey")
         self.btn_enqueue.setObjectName("primary")
         self.btn_enqueue.clicked.connect(self._enqueue_all)
         self.btn_open_results = QPushButton("Открыть папку результатов")
         self.btn_open_results.clicked.connect(self._open_results_folder)
+        ol.addWidget(self.btn_run_now)
         ol.addWidget(self.btn_enqueue)
         ol.addWidget(self.btn_open_results)
         mid.addWidget(out_box, 2)
@@ -253,6 +257,55 @@ class MainWindow(QMainWindow):
         from PySide6.QtGui import QDesktopServices
 
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(d.resolve())))
+
+    # ---------------- синхронный запуск («Обработать сейчас») ----------------
+
+    def _run_now(self) -> None:
+        paths = [self.file_list.item(i).data(Qt.ItemDataRole.UserRole)
+                 for i in range(self.file_list.count())]
+        paths = [p for p in paths if p]
+        if not paths:
+            QMessageBox.information(self, "Нет файлов", "Добавьте сканы в список.")
+            return
+        cfg = self.inline_panel.apply(self.cfg)
+        self.cfg = cfg
+        self.out_dir = Path(self.out_edit.text() or self.settings.results_dir)
+        self.progress.setVisible(True)
+        self.btn_run_now.setEnabled(False)
+        self.btn_enqueue.setEnabled(False)
+        self._local_expected = len(paths)
+        self._local_done = 0
+        self.status_label.setText(f"Локальный анализ: 0/{len(paths)}…")
+        self.bridge.run_local(paths, cfg, self.out_dir)
+
+    def _on_local_done(self, op_id: str, results: list) -> None:
+        self.progress.setVisible(False)
+        self.btn_run_now.setEnabled(True)
+        self.btn_enqueue.setEnabled(True)
+        ok = 0
+        errors: list[str] = []
+        last_good = None
+        for path, res_dict, error in results:
+            if res_dict is not None:
+                ok += 1
+                last_good = res_dict
+            else:
+                errors.append(f"{Path(path).name}: {error}")
+        total = len(results)
+        if errors:
+            self.status_label.setText(
+                f"Локальный анализ: готово {ok}/{total}, ошибок {len(errors)}")
+            QMessageBox.warning(self, "Ошибки анализа", "\n".join(errors[:8]))
+        else:
+            self.status_label.setText(f"Локальный анализ завершён: {ok}/{total} файл(ов)")
+        # Показать последний успешный результат на вкладке «Результаты»
+        if last_good is not None:
+            try:
+                self.results_tab.show_result(ScanResult.model_validate(last_good))
+                self.tabs.setCurrentIndex(1)
+            except Exception:  # noqa: BLE001
+                pass
+        self.history_tab.reload()
 
     # ---------------- запуск через очередь ----------------
 
