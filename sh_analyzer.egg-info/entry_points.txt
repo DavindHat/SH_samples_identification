@@ -1,2 +1,0 @@
-[console_scripts]
-sh-analyzer = sh_analyzer.cli:main

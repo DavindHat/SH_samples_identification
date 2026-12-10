@@ -1,8 +1,7 @@
 __pycache__/
 *.pyc
-.venv/
-venv/
+*.pyo
+*.egg-info/
+dist/
+build/
 .env
-.env.local
-.env.*
-data/*.db
