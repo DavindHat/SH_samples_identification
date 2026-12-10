@@ -1,0 +1,528 @@
+{
+  "schema_version": "1.0",
+  "analyzer_version": "0.1.0",
+  "file": "C:\\Users\\pechn\\Desktop\\SH_samples\\SH_samples_identification\\data\\scans\\pet_1400_2a_2_3_4_5.jpg",
+  "sha256": "29d7da6253b846f31bef5c668784dcdca7cae3f2b69eaf6e457050df555665ec",
+  "image_size_px": [
+    2550,
+    3509
+  ],
+  "mm_per_px": 0.0254,
+  "scale_source": "manual",
+  "session_id": null,
+  "acquired_at": null,
+  "analyzed_at": "2026-12-10T12:55:04.713299Z",
+  "device": {},
+  "scan_profile": {},
+  "n_samples": 2,
+  "n_zones": 4,
+  "samples": [
+    {
+      "index": 1,
+      "label": null,
+      "sample_id": null,
+      "centroid_px": [
+        829,
+        1732
+      ],
+      "tilt_deg": 0.6,
+      "area_mm2": 1877.84,
+      "active_area_mm2": 1126.12,
+      "bbox_px": [
+        343,
+        0,
+        1156,
+        3509
+      ],
+      "n_zones": 2,
+      "total_zone_area_mm2": 5.9607,
+      "zone_area_fraction": 0.00529,
+      "zones": [
+        {
+          "id": 1,
+          "x_mm": -0.074,
+          "y_mm": 21.499,
+          "center_px": [
+            836,
+            885
+          ],
+          "area_mm2": 2.4181,
+          "area_px": 3748,
+          "n_events": 1,
+          "d_eq_mm": 1.755,
+          "circularity": 0.794,
+          "max_width_mm": 1.443,
+          "solidity": 0.951,
+          "warm_mean": 25.1,
+          "bbox_mm": [
+            -0.7404192382597237,
+            20.442953716418835,
+            0.7465935400967553,
+            22.59996119126657
+          ],
+          "bbox_px": [
+            807,
+            842,
+            62,
+            86
+          ],
+          "contour_mm": [
+            [
+              -0.301,
+              22.6
+            ],
+            [
+              -0.727,
+              21.96
+            ],
+            [
+              -0.74,
+              20.868
+            ],
+            [
+              -0.101,
+              20.443
+            ],
+            [
+              0.504,
+              20.881
+            ],
+            [
+              0.747,
+              21.976
+            ]
+          ],
+          "contour_px": [
+            [
+              827,
+              842
+            ],
+            [
+              810,
+              867
+            ],
+            [
+              809,
+              910
+            ],
+            [
+              834,
+              927
+            ],
+            [
+              858,
+              910
+            ],
+            [
+              868,
+              867
+            ]
+          ],
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "id": 2,
+          "x_mm": 0.079,
+          "y_mm": -21.453,
+          "center_px": [
+            824,
+            2576
+          ],
+          "area_mm2": 3.5426,
+          "area_px": 5491,
+          "n_events": 1,
+          "d_eq_mm": 2.124,
+          "circularity": 0.819,
+          "max_width_mm": 1.778,
+          "solidity": 0.958,
+          "warm_mean": 26.0,
+          "bbox_mm": [
+            -0.9080143479563648,
+            -22.61327627773531,
+            1.0297696019747886,
+            -20.24558903986484
+          ],
+          "bbox_px": [
+            785,
+            2527,
+            77,
+            97
+          ],
+          "contour_mm": [
+            [
+              -0.358,
+              -20.253
+            ],
+            [
+              -0.908,
+              -21.097
+            ],
+            [
+              -0.798,
+              -21.858
+            ],
+            [
+              -0.181,
+              -22.613
+            ],
+            [
+              0.808,
+              -22.476
+            ],
+            [
+              1.03,
+              -21.788
+            ],
+            [
+              0.792,
+              -20.876
+            ],
+            [
+              0.328,
+              -20.246
+            ]
+          ],
+          "contour_px": [
+            [
+              807,
+              2529
+            ],
+            [
+              785,
+              2562
+            ],
+            [
+              789,
+              2592
+            ],
+            [
+              813,
+              2622
+            ],
+            [
+              852,
+              2617
+            ],
+            [
+              861,
+              2590
+            ],
+            [
+              852,
+              2554
+            ],
+            [
+              834,
+              2529
+            ]
+          ],
+          "confidence": 0.95,
+          "flags": []
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "index": 2,
+      "label": null,
+      "sample_id": null,
+      "centroid_px": [
+        2027,
+        1731
+      ],
+      "tilt_deg": 0.42,
+      "area_mm2": 1862.78,
+      "active_area_mm2": 1120.76,
+      "bbox_px": [
+        1560,
+        0,
+        990,
+        3509
+      ],
+      "n_zones": 2,
+      "total_zone_area_mm2": 4.98,
+      "zone_area_fraction": 0.00444,
+      "zones": [
+        {
+          "id": 1,
+          "x_mm": -0.818,
+          "y_mm": 20.858,
+          "center_px": [
+            2000,
+            909
+          ],
+          "area_mm2": 2.0497,
+          "area_px": 3177,
+          "n_events": 1,
+          "d_eq_mm": 1.615,
+          "circularity": 0.82,
+          "max_width_mm": 1.375,
+          "solidity": 0.956,
+          "warm_mean": 27.4,
+          "bbox_mm": [
+            -1.6650422631479702,
+            20.046337053577265,
+            -0.0387348374935479,
+            21.647433161887385
+          ],
+          "bbox_px": [
+            1967,
+            875,
+            66,
+            67
+          ],
+          "contour_mm": [
+            [
+              -0.044,
+              21.426
+            ],
+            [
+              -1.062,
+              21.647
+            ],
+            [
+              -1.665,
+              20.754
+            ],
+            [
+              -1.611,
+              20.272
+            ],
+            [
+              -1.177,
+              20.046
+            ],
+            [
+              -0.467,
+              20.204
+            ],
+            [
+              -0.039,
+              20.664
+            ]
+          ],
+          "contour_px": [
+            [
+              2031,
+              887
+            ],
+            [
+              1991,
+              878
+            ],
+            [
+              1967,
+              913
+            ],
+            [
+              1969,
+              932
+            ],
+            [
+              1986,
+              941
+            ],
+            [
+              2014,
+              935
+            ],
+            [
+              2031,
+              917
+            ]
+          ],
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "id": 2,
+          "x_mm": -0.011,
+          "y_mm": -22.258,
+          "center_px": [
+            2020,
+            2607
+          ],
+          "area_mm2": 2.9303,
+          "area_px": 4542,
+          "n_events": 1,
+          "d_eq_mm": 1.932,
+          "circularity": 0.715,
+          "max_width_mm": 1.504,
+          "solidity": 0.901,
+          "warm_mean": 23.8,
+          "bbox_mm": [
+            -0.8673892781066224,
+            -23.480551103179867,
+            0.94329282272253,
+            -21.14889075286807
+          ],
+          "bbox_px": [
+            1986,
+            2563,
+            73,
+            93
+          ],
+          "contour_mm": [
+            [
+              -0.542,
+              -21.149
+            ],
+            [
+              -0.867,
+              -21.812
+            ],
+            [
+              -0.861,
+              -22.726
+            ],
+            [
+              0.161,
+              -23.481
+            ],
+            [
+              0.943,
+              -22.789
+            ],
+            [
+              0.939,
+              -22.205
+            ],
+            [
+              0.504,
+              -21.827
+            ],
+            [
+              0.399,
+              -21.371
+            ]
+          ],
+          "contour_px": [
+            [
+              1999,
+              2563
+            ],
+            [
+              1986,
+              2589
+            ],
+            [
+              1986,
+              2625
+            ],
+            [
+              2026,
+              2655
+            ],
+            [
+              2057,
+              2628
+            ],
+            [
+              2057,
+              2605
+            ],
+            [
+              2040,
+              2590
+            ],
+            [
+              2036,
+              2572
+            ]
+          ],
+          "confidence": 0.95,
+          "flags": []
+        }
+      ],
+      "warnings": []
+    }
+  ],
+  "warnings": [],
+  "artifacts": {
+    "overlay": "data\\results\\pet_1400_2a_2_3_4_5_overlay.png"
+  },
+  "timings_ms": {
+    "load": 33.0,
+    "ruler": 3.0,
+    "samples": 1433.7,
+    "spots": 3621.9
+  },
+  "config": {
+    "scale": {
+      "dpi": 300.0,
+      "mm_per_px": 0.0254,
+      "auto_ruler": false,
+      "ruler_max_deviation": 0.02
+    },
+    "samples": {
+      "exclude_left_frac": 0.1,
+      "expected": null,
+      "min_area_mm2": 300.0,
+      "close_mm": 2.0,
+      "edge_margin_mm": 1.5,
+      "band_dark_ratio": 0.5,
+      "band_open_mm": 2.0,
+      "band_dilate_mm": 0.5,
+      "split_max_erosion_mm": 15.0,
+      "split_step_mm": 0.5,
+      "exclude_top_fraction": 0.15,
+      "exclude_bottom_fraction": 0.15
+    },
+    "spots": {
+      "warmth_min": 10,
+      "open_mm": 0.1,
+      "merge_gap_mm": 1.0,
+      "fill_internal_holes": true,
+      "min_diameter_mm": 0.5,
+      "max_area_mm2": 300.0,
+      "min_solidity": 0.3,
+      "shape_filter_min_px": 60,
+      "possibly_merged_area_mm2": 4.0,
+      "possibly_merged_solidity": 0.55,
+      "allow_light_only": false
+    },
+    "halo": {
+      "enabled": false,
+      "delta": 14,
+      "open_mm": 0.15,
+      "close_mm": 0.3,
+      "bg_window_mm": 12.0,
+      "min_area_mm2": 0.2,
+      "max_area_mm2": 300.0
+    },
+    "ruler": {
+      "strip_frac": 0.12,
+      "max_tilt_deg": 6.0,
+      "tilt_step_deg": 0.5,
+      "edge_band_frac": 0.28,
+      "min_ticks": 25,
+      "max_spacing_cv": 0.25,
+      "tick_units_mm": [
+        0.5,
+        1.0,
+        2.0,
+        5.0,
+        10.0
+      ]
+    },
+    "frame": {
+      "mode": "sample",
+      "include_contours": true,
+      "contour_eps_mm": 0.15
+    },
+    "output": {
+      "save_overlay": true,
+      "overlay_max_side": 2200,
+      "save_json": true,
+      "save_debug_masks": true,
+      "save_csv": true,
+      "save_xlsx": true
+    },
+    "perf": {
+      "resize_max_side": null,
+      "bg_downscale": 8,
+      "workers": 2
+    }
+  }
+}
