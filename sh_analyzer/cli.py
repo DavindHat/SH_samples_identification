@@ -97,12 +97,18 @@ def main() -> int:
     p_batch.add_argument("--expected", type=int, help="Ожидаемое кол-во образцов")
     p_batch.add_argument("--debug", action="store_true", help="Сохранять debug маски")
 
+    sub.add_parser("watch", help="Слежение за inbox: новые сканы -> очередь Huey")
+
     args = parser.parse_args()
 
     if args.command == "one":
         return cmd_one(args)
     elif args.command == "batch":
         return cmd_batch(args)
+    elif args.command == "watch":
+        from .ingest import run_watch
+
+        return run_watch()
     return 0
 
 

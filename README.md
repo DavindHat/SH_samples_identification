@@ -1,14 +1,19 @@
 # sh-analyzer
 
 Анализ зон самовосстановления (СВ) металлизированной плёнки по сканам образцов.
+Десктопное приложение для Windows: графический интерфейс (PySide6, тёмная тема) +
+командная строка + фоновая очередь задач (Huey).
 
 Проект принимает на вход изображения сканов, автоматически определяет масштаб
 (линейка на скане или DPI), выделяет образцы, детектирует зоны СВ (spots/halo),
-измеряет их геометрические параметры и сохраняет результаты в JSON,
-оверлеи и отчёты (Excel).
+измеряет их геометрические параметры и сохраняет результаты в JSON, оверлеи и
+отчёты (CSV/Excel).
 
 ## Возможности
 
+- **Графический интерфейс** (вкладки «Анализ», «Результаты», «История»):
+  выбор сканов, редактор всех параметров конфига, просмотр оверлея и таблиц,
+  сохранение CSV/XLSX, журнал ранее обработанных сканов из SQLite.
 - **Масштабирование**: автоопределение по линейке на скане (`auto_ruler`) либо
   явное задание `dpi` / `mm_per_px`.
 - **Сегментация образцов**: выделение активной области, исключение маркеров и
@@ -16,121 +21,175 @@
 - **Детекция зон СВ**: пятна (spots), ореолы (halo), морфологическая очистка,
   фильтрация по площади/диаметру/solidity.
 - **Измерения**: площадь, диаметр и другие метрики зон и образцов в мм/мм².
-- **Визуализация**: оверлеи поверх сканов, debug-маски, сравнение результатов (diff).
-- **Результаты**: JSON, индексная SQLite-база, Excel-отчёты (openpyxl/pandas).
-- **Очередь задач**: Huey с бэкендом SQLite или Redis.
-- **Ingest**: обработка папки входящих файлов (watchdog) и приём со сканеров.
+- **Визуализация**: оверлеи поверх сканов, debug-маски.
+- **Результаты**: JSON, индексная SQLite-база (история), CSV/XLSX-отчёты.
+- **Очередь задач**: Huey с бэкендом SQLite или Redis; GUI ставит задачи,
+  отдельный процесс-воркер их выполняет.
+- **Ingest**: слежение за папкой входящих файлов (watchdog) — новые сканы
+  автоматически встают в очередь и архивируются.
 
-## Требования
+## Требования к системе пользователя
 
-- Python >= 3.10
-- Зависимости: numpy, opencv-python, scipy, pydantic, pydantic-settings,
-  PyYAML, huey, matplotlib, openpyxl, watchdog, pandas (см. `requirements.txt`).
+- **ОС**: Windows 10/11 (x64).
+- **Python 3.10 – 3.12** (64-bit). Скачать: https://www.python.org/downloads/
+  При установке обязательно отметить **«Add python.exe to PATH»**.
+- Microsoft Visual C++ Redistributable обычно уже присутствует в Windows 10/11;
+  если OpenCV не импортируется — установите [VC++ 2015-2022 x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+- Диск: ~500 МБ (виртуальное окружение с PySide6 и OpenCV).
+- Redis **не требуется** (по умолчанию используется SQLite-очередь).
 
-## Установка
+### Используемые Python-пакеты
 
-```bash
-git clone <repo-url> && cd sh-analyzer
-python -m venv .venv
-# Windows:
+| Пакет | Назначение |
+|---|---|
+| numpy, scipy | числовые вычисления, морфология |
+| opencv-python | чтение изображений, обработка |
+| matplotlib | рендеринг оверлеев |
+| pandas, openpyxl | таблицы, отчёты CSV/XLSX |
+| pydantic, pydantic-settings | модели конфигурации/результатов, настройки из .env |
+| PyYAML | YAML-конфиги |
+| huey | очередь задач (SQLite/Redis) |
+| watchdog | слежение за папкой inbox |
+| python-dotenv | чтение `.env` |
+| **PySide6** | графический интерфейс (доп. зависимость `[gui]`) |
+
+Полные версии — в `requirements.txt` (ядро) и `requirements-dev.txt`
+(ядро + GUI + тесты/линтеры).
+
+## Установка (Windows, быстрый путь)
+
+1. Клонируйте репозиторий (или скопируйте папку проекта), например в
+   `C:\sh-analyzer`, и перейдите в неё в проводнике.
+2. Дважды щёлкните **`scripts\make_env.bat`** — скрипт:
+   - создаст виртуальное окружение `.venv`;
+   - выполнит `pip install -e ".[gui]"` (все зависимости + PySide6);
+   - скопирует `.env.example` → `.env`;
+   - проверит импорт пакетов.
+3. Готово. Запуск — см. ниже.
+
+Ручная установка (эквивалент скрипта):
+
+```bat
+cd C:\sh-analyzer
+py -3 -m venv .venv
 .venv\Scripts\activate
-# Linux/macOS:
-source .venv/bin/activate
-
-pip install -r requirements.txt
-pip install -r requirements-dev.txt   # тесты и линтер (опционально)
-pip install -e .                      # устанавливает консольную команду sh-analyzer
+python -m pip install --upgrade pip
+pip install -e ".[gui]"
+copy .env.example .env
 ```
 
-Скопируйте `.env.example` в `.env` и поправьте пути под себя
-(можно использовать `scripts/make_env.bat` на Windows):
+Только CLI без GUI: `pip install -r requirements.txt && pip install -e .`
 
-```bash
-copy .env.example .env        # Windows
-cp .env.example .env          # Linux/macOS
+## Запуск
+
+### Графический интерфейс (основной способ)
+
+- Двойной щелчок по **`scripts\run_gui.bat`**, либо из консоли:
+
+```bat
+.venv\Scripts\activate
+sh-analyzer-gui        :: или: python -m sh_analyzer.gui
 ```
 
-Основные переменные окружения:
+Интерфейс тёмный, на русском. Вкладки:
 
-| Переменная            | Назначение                          | Значение по умолчанию      |
-|-----------------------|-------------------------------------|----------------------------|
-| `SH_DATA_DIR`         | Корневая папка данных               | `data`                     |
-| `SH_INBOX_DIR`        | Папка входящих сканов               | `data/inbox`               |
-| `SH_ARCHIVE_DIR`      | Папка архива обработанных сканов    | `data/archive`             |
-| `SH_RESULTS_DIR`      | Папка результатов                   | `data/results`             |
-| `SH_GT_DIR`           | Папка ground truth (разметка)       | `data/gt`                  |
-| `SH_QUEUE_BACKEND`    | Бэкенд очереди (`sqlite`/`redis`)   | `sqlite`                   |
-| `SH_INDEX_DB`         | Индексная база SQLite               | `data/index.db`            |
-| `SH_CONFIG_PATH`      | Путь к YAML конфигу                 | `config/default.yaml`      |
-| `SH_DEFAULT_DPI`      | DPI по умолчанию                    | `300`                      |
-| `SH_WORKERS`          | Число воркеров очереди              | `2`                        |
-| `SH_LOG_LEVEL` / `SH_LOG_FILE` | Логирование               | `INFO` / `logs/sh_analyzer.log` |
+- **Анализ** — выбор файла/папки сканов, выходная папка, кнопки
+  «Редактор настроек…» (полный редактор полей Config, можно сохранить YAML),
+  «Поставить в очередь» / «Обработать сейчас», прогресс.
+- **Результаты** — оверлей, сводка по образцам, таблица зон; кнопки
+  «Сохранить CSV…», «Сохранить XLSX…», «Открыть папку результатов».
+- **История** — журнал задач из SQLite (`data/index.db`): статус, число
+  образцов/зон; открытие результатов, отмена queued-задач, очистка журнала.
+
+> **Важно:** кнопки очереди («Поставить в очередь») только ставят задачу.
+> Чтобы задачи выполнялись, должен работать воркер — запустите
+> **`scripts\run_worker.bat`** (окно держите открытым). Для фоновой загрузки
+> сканеров дополнительно запустите **`scripts\run_watch.bat`** (следит за
+> `data/inbox`).
+
+### Скрипты в `scripts/`
+
+| Скрипт | Что делает |
+|---|---|
+| `make_env.bat` | Первичная установка: venv + все пакеты + `.env` |
+| `run_gui.bat` | Запуск графического интерфейса |
+| `run_worker.bat` | Запуск воркера очереди Huey (нужен для задач из GUI) |
+| `run_watch.bat` | Слежение за `data/inbox`: новые сканы → очередь → архив |
+| `run_batch.bat <папка> [результаты]` | Синхронная пакетная обработка без GUI |
+
+### Командная строка (CLI)
+
+```bat
+.venv\Scripts\activate
+
+:: один скан
+sh-analyzer one data\scans\sample_01.png --out data\results --debug
+
+:: пакетная обработка папки
+sh-analyzer batch data\scans --out data\results
+
+:: слежение за inbox (аналог run_watch.bat)
+sh-analyzer watch
+```
+
+Флаги `one`/`batch`: `--config config\my.yaml`, `--dpi 600`,
+`--mm-per-px 0.085`, `--expected 4`, `--debug`.
+
+Результаты складываются в `--out` (по умолчанию `data/results`): JSON с
+метриками, PNG-оверлей, CSV/XLSX-отчёты (включаются в конфиге, секция `output`).
 
 ## Конфигурация
 
-Параметры алгоритма задаются в `config/default.yaml`: `scale` (масштаб),
-`samples` (сегментация образцов), `spots` (детекция зон СВ), `halo` (ореолы)
-и др. Все значения в мм/долях и пересчитываются в пиксели по масштабу.
+- **Параметры алгоритма** — `config/default.yaml`: секции `scale`, `samples`,
+  `spots`, `halo`, `ruler`, `frame`, `output`, `perf`. Все размеры в мм/долях.
+  Правится через редактор настроек в GUI или вручную.
+- **Инфраструктура (пути, очередь, логи)** — файл `.env` (см.
+  `.env.example`):
 
-## Использование
-
-### Анализ одного скана
-
-```bash
-sh-analyzer one data/scans/sample_01.png --out data/results --debug
-```
-
-### Пакетная обработка папки
-
-```bash
-sh-analyzer batch data/scans --out data/results
-```
-
-Полезные флаги (для обеих команд):
-
-- `--config path/to/config.yaml` — свой YAML-конфиг;
-- `--dpi 600` — DPI сканера;
-- `--mm-per-px 0.085` — явный масштаб мм/пиксель;
-- `--expected 4` — ожидаемое число образцов;
-- `--debug` — сохранять debug-маски.
-
-Результаты сохраняются в `--out` (по умолчанию `data/results`): JSON
-с метриками и PNG-оверлей для каждого скана.
+| Переменная | Назначение | По умолчанию |
+|---|---|---|
+| `SH_DATA_DIR` | Корневая папка данных | `data` |
+| `SH_INBOX_DIR` | Папка входящих сканов | `data/inbox` |
+| `SH_ARCHIVE_DIR` | Архив обработанных сканов | `data/archive` |
+| `SH_RESULTS_DIR` | Папка результатов | `data/results` |
+| `SH_GT_DIR` | Ground truth (разметка) | `data/gt` |
+| `SH_QUEUE_BACKEND` | Очередь: `sqlite` или `redis` | `sqlite` |
+| `SH_QUEUE_DB` | Файл очереди SQLite | `data/sh_queue.db` |
+| `SH_REDIS_URL` | URL Redis (при redis-бэкенде) | `redis://localhost:6379/0` |
+| `SH_INDEX_DB` | Журнал истории (SQLite) | `data/index.db` |
+| `SH_CONFIG_PATH` | YAML конфигурации | `config/default.yaml` |
+| `SH_DEFAULT_DPI` | DPI по умолчанию | `300` |
+| `SH_WORKERS` | Потребителей очереди | `2` |
+| `SH_LOG_LEVEL` / `SH_LOG_FILE` | Логирование | `INFO` / `logs/sh_analyzer.log` |
 
 ## Структура проекта
 
 ```
 sh_analyzer/
-  cli.py          — точка входа CLI (команды one/batch)
+  cli.py          — CLI (one/batch/watch)
   pipeline.py     — конвейер анализа скана
-  settings.py     — настройки из окружения (pydantic-settings)
-  contracts/      — модели конфигурации, заданий и результатов
+  settings.py     — инфраструктурные настройки (.env)
+  ingest.py       — слежение за inbox (watchdog)
+  contracts/      — модели Config / Job / ScanResult
   core/           — imaging, геометрия, морфология, компоненты
-  detect/         — активная область, линейка, маркеры, образцы, spots, halo
-  measure/        — кадрирование и метрики
-  visualize/      — оверлеи и diff
-  ingest/         — приём файлов, watch-папка, интеграция со сканерами
-  queue/          — очередь задач (Huey, sqlite/redis)
-  store/          — локальное хранилище, индексная БД, отчёты
-  tools/          — калибровка, разметка, шаблонизатор, валидация, review
+  detect/         — линейка, активная область, образцы, spots, halo
+  measure/        — кадрирование, зоны
+  visualize/      — оверлеи
+  store/          — экспорт отчётов (CSV/XLSX)
+  queue/          — Huey + журнал истории (SQLite)
+  gui/            — интерфейс PySide6 (app, main_window, tabs, config_editor)
 config/           — YAML-конфиги (default.yaml)
 data/             — scans, results, inbox/archive/gt (создаются при работе)
-scripts/          — bat-скрипты запуска и проверочные скрипты
+scripts/          — bat-скрипты запуска (make_env, run_gui, run_worker, ...)
 tests/            — pytest-тесты (синтетика, геометрия, spots, pipeline)
 ```
 
-## Тесты
+## Разработка и тесты
 
-```bash
-pytest
-```
-
-Тесты генерируют синтетические изображения (`tests/synthetic.py`), реальные
-сканы для запуска не требуются.
-
-Линтер (ruff, конфиг в `pyproject.toml`):
-
-```bash
+```bat
+.venv\Scripts\activate
+pip install -r requirements-dev.txt
+pytest                # все тесты (синтетические изображения, реальные сканы не нужны)
 ruff check sh_analyzer tests
 ```
 
