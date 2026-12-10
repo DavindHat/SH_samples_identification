@@ -24,6 +24,9 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
+REM pydantic и pydantic-core должны стоять строго согласованной парой,
+REM иначе GUI падает с ImportError: cannot import name 'ArgsKwargs'...
+pip install "pydantic==2.11.7" "pydantic-core==2.33.2"
 
 echo [3/4] Файл настроек .env ...
 if not exist .env copy .env.example .env >nul
