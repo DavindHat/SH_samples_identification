@@ -94,21 +94,27 @@ cd C:\SH_samples_identification
 Дважды щёлкните **`scripts\make_env.bat`** (или выполните его из консоли).
 Скрипт сам:
 
-1. создаёт виртуальное окружение `.venv`;
-2. обновляет pip;
-3. ставит ВСЕ зависимости **только бинарными wheels**
+1. находит подходящий Python 3.10–3.12 (64-бит) через py-launcher и проверяет
+   его скриптом `scripts\_python_ok.py`; если подходящего Python нет — установка
+   не начнётся, и скрипт подскажет, что скачать;
+2. пересоздаёт виртуальное окружение `.venv` на найденном интерпретаторе;
+3. обновляет pip;
+4. ставит ВСЕ зависимости **только бинарными wheels**
    (`pip install --only-binary=:all: -e ".[gui]"` — numpy, opencv-python, scipy,
    pydantic 2.9.2 + pydantic-core 2.23.4, pydantic-settings, PyYAML, huey,
    matplotlib, openpyxl, watchdog, pandas, python-dotenv, PySide6);
-4. копирует `.env.example` → `.env`, создаёт папку `logs`;
-5. запускает самопроверку `python scripts\_smoke.py` — в выводе не должно быть
+5. копирует `.env.example` → `.env`, создаёт папку `logs`;
+6. запускает самопроверку `python scripts\_smoke.py` — в выводе не должно быть
    строк `[FAIL]` / `[MISSING]` (проверяются импорты pydantic, numpy/opencv/scipy,
    huey, pandas, matplotlib, watchdog, PySide6 и модулей sh_analyzer).
 
 Ручной эквивалент (если предпочитаете консоль):
 
 ```bat
-py -3 -m venv .venv
+REM *** ВАЖНО: нужен Python 3.10-3.12 (64-bit)! Проверка:
+py -3.12 -c "import sys; print(sys.version)"
+
+py -3.12 -m venv .venv
 .venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install --only-binary=:all: -e ".[gui]"
@@ -116,12 +122,19 @@ pip install --only-binary=:all: -e ".[gui]"
 copy .env.example .env
 ```
 
+> **Почему именно Python 3.10–3.12.** В закреплённой паре версий
+> (`pydantic==2.9.2` + `pydantic-core==2.23.4`) последние готовые бинарные
+> wheels для Windows выпущены только под CPython ≤3.12. Если создать `.venv`
+> на Python 3.13/3.14/3.15, pip не найдёт колёс (`ERROR: Could not find a
+> version that satisfies the requirement pydantic-core==2.23.4`) или полезёт
+> собирать пакет из исходников (`Failed building wheel for pydantic-core`,
+> требуется Rust), а установленные «наугад» cp313-сборки numpy/pydantic_core
+> не импортируются под другим интерпретатором. Это НЕ проблема антивируса.
+>
 > Флаг `--only-binary=:all:` обязателен: он запрещает pip собирать пакеты из
-> исходников (сборка `pydantic-core` потребовала бы Rust — ошибка выглядела бы
-> как `Failed building wheel for pydantic-core`). В `requirements.txt` и
-> `pyproject.toml` пара версий уже закреплена (`pydantic==2.9.2` +
-> `pydantic-core==2.23.4`), для неё всегда есть готовые wheels под
-> Windows x64 / Python 3.10–3.12.
+> исходников. В `pyproject.toml` дополнительно ограничено
+> `requires-python = ">=3.10,<3.13"`, поэтому на неподходящем Python pip
+> откажет сразу с понятным сообщением.
 
 Если на шаге 5 проверка падает по pydantic — выполните **Шаг 5** ниже.
 
@@ -214,7 +227,7 @@ pip install --only-binary=:all: -e .
 
 | Скрипт | Что делает |
 |---|---|
-| `make_env.bat` | Первичная установка: venv + все пакеты + `.env` |
+| `make_env.bat` | Первичная установка: подбор Python 3.10–3.12, venv + все пакеты + `.env` |
 | `run_gui.bat` | Запуск графического интерфейса |
 | `run_worker.bat` | Запуск воркера очереди Huey (нужен для задач из GUI) |
 | `run_watch.bat` | Слежение за `data/inbox`: новые сканы → очередь → архив |
@@ -310,6 +323,31 @@ ruff check sh_analyzer tests
 ```
 
 Все строки должны быть `[OK]`. При `FAIL` на pydantic — см. следующий раздел.
+
+### `ERROR: Could not find a version ... pydantic-core==2.23.4` / `Failed building wheel for pydantic-core` / numpy «seem incompatible with python cpython-315»
+
+Причина почти всегда одна: **`.venv` создан на Python 3.13 или новее**. Для
+закреплённой пары `pydantic==2.9.2` + `pydantic-core==2.23.4` готовых бинарных
+wheels под Python ≥3.13 не существует, и pip либо не находит версию, либо
+пытается собрать пакет из исходников (нужен Rust). Признак — в начале трассировки
+строка вида `Python 3.15 from "...\.venv\Scripts\python.exe"`. Отключать
+антивирус здесь бесполезно.
+
+Решение — пересоздать окружение на Python 3.10–3.12 (64-бит):
+
+```bat
+py -0                     :: список установленных версий Python
+:: если 3.10-3.12 нет - установите Python 3.12.x amd64 с python.org
+
+rmdir /s /q .venv
+scripts\make_env.bat      :: сам подберёт подходящий интерпретатор
+```
+
+Быстрая проверка совместимости текущего интерпретатора:
+
+```bat
+.venv\Scripts\python scripts\_python_ok.py
+```
 
 ### Быстрая починка pydantic (рекомендуемый способ)
 
