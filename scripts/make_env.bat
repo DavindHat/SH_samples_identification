@@ -9,10 +9,45 @@ REM ============================================================
 setlocal
 cd /d "%~dp0.."
 
-echo [1/5] Создание виртуального окружения .venv ...
-py -3 -m venv .venv 2>nul || python -m venv .venv
+REM --- [0] Выбор подходящего интерпретатора Python (нужен 3.10-3.12 x64).
+REM     Для Python 3.13+ нет готовых бинарных pydantic-core/numpy/older wheels,
+REM     pip полезёт собирать их из исходников (нужен Rust) и установка упадёт.
+set "PYCMD="
+for %%V in (3.12 3.11 3.10 3.13 3.14 3.15) do (
+    if not defined PYCMD (
+        py -%%V -c "import sys; raise SystemExit(0 if (3,10)<=sys.version_info[:2]<=(3,12) else 1)" >nul 2>&1 && set "PYCMD=py -%%V"
+    )
+)
+if not defined PYCMD (
+    python -c "import sys; raise SystemExit(0 if (3,10)<=sys.version_info[:2]<=(3,12) else 1)" >nul 2>&1 && set "PYCMD=python"
+)
+if defined PYCMD goto :have_py
+echo Не найден Python 3.10-3.12 (64-бит). Найденные интерпретаторы проверяются ниже.
+for %%V in (3 3.13 3.14 3.15) do (
+    py -%%V -c "import sys; print(sys.version)" 2>nul && (
+        echo   ^! py -%%V не поддерживается проектом
+    )
+)
+echo.
+echo Установите Python 3.12.x ^(64-бит^) с https://www.python.org/downloads/
+echo ^(отметьте "Add python.exe to PATH"^) и запустите этот скрипт снова.
+pause
+exit /b 1
+:have_py
+echo Использую интерпретатор: %PYCMD%
+%PYCMD% scripts\_python_ok.py
 if errorlevel 1 (
-    echo ОШИБКА: не найден Python 3.10+. Установите его с python.org и повторите.
+    echo ОШИБКА: интерпретатор не подходит для проекта.
+    pause
+    exit /b 1
+)
+
+echo [1/5] Создание виртуального окружения .venv ...
+if exist .venv rmdir /s /q .venv
+%PYCMD% -m venv .venv
+if errorlevel 1 (
+    echo ОШИБКА: не удалось создать виртуальное окружение.
+    echo Попробуйте вручную:  %PYCMD% -m venv .venv
     pause
     exit /b 1
 )
@@ -25,14 +60,14 @@ python -m pip install --upgrade pip
 echo [3/5] Установка зависимостей ТОЛЬКО бинарными wheels (включая GUI - PySide6) ...
 pip install --only-binary=:all: -e ".[gui]"
 if errorlevel 1 (
-    echo Повторяем без флага only-binary ^(для редких платформ^)...
-    pip install -e ".[gui]"
-    if errorlevel 1 (
-        echo ОШИБКА: установка зависимостей не удалась.
-        echo Если ошибка "Failed building wheel for pydantic-core" - запустите scripts\fix_pydantic.bat
-        pause
-        exit /b 1
-    )
+    echo ОШИБКА: установка зависимостей не удалась.
+    echo Чаще всего причина - неподходящая версия Python ^(нужен 3.10-3.12 x64^):
+    echo для более новых версий нет готовых wheels pydantic-core==2.23.4, и pip
+    echo пытается собрать пакет из исходников ^(нужен Rust^).
+    echo Проверьте:  .venv\Scripts\python -c "import sys; print(sys.version)"
+    echo Затем выполните scripts\fix_pydantic.bat или пересоздайте .venv этим скриптом.
+    pause
+    exit /b 1
 )
 REM pydantic и pydantic-core должны стоять строго согласованной парой,
 REM иначе GUI падает с ImportError/ModuleNotFoundError по _pydantic_core.

@@ -17,26 +17,42 @@ if not exist .venv\Scripts\activate.bat (
     pause
     exit /b 1
 )
+echo [1/4] Проверка интерпретатора .venv ...
+REM Если .venv построен на Python 3.13+, готовых wheels pydantic-core==2.23.4
+REM нет - сначала пересоздайте окружение: rmdir /s /q .venv и scripts\make_env.bat
+.venv\Scripts\python scripts\_python_ok.py
+if errorlevel 1 (
+    echo.
+    echo ОШИБКА: текущий .venv создан на неподдерживаемой версии Python.
+    echo Решение: удалите окружение и создайте заново на Python 3.10-3.12 ^(64-бит^):
+    echo     rmdir /s /q .venv
+    echo     scripts\make_env.bat
+    pause
+    exit /b 1
+)
+
 call .venv\Scripts\activate.bat
 
-echo [1/3] Удаляем старые копии pydantic ...
+echo [2/4] Удаляем старые копии pydantic ...
 pip uninstall -y pydantic pydantic-core pydantic-settings
 
-echo [2/3] Чистим кэш pip ...
+echo [3/4] Чистим кэш pip ...
 pip cache purge >nul 2>&1
 
-echo [3/3] Устанавливаем согласованную пару БИНАРНЫМИ wheels ...
+echo [4/4] Устанавливаем согласованную пару БИНАРНЫМИ wheels ...
 pip install --no-cache-dir --force-reinstall --only-binary=:all: "pydantic==2.9.2" "pydantic-core==2.23.4" "pydantic-settings>=2.6,<3"
 if errorlevel 1 (
     echo.
     echo ОШИБКА: установка не удалась даже в бинарном режиме.
-    echo   1) Убедитесь, что Python 64-битный и версии 3.10-3.12
-    echo      ^(.venv\Scripts\python -c "import sys; print(sys.version)"^).
+    echo   1) Скорее всего .venv создан на Python 3.13+ ^(для него нет wheels
+    echo      pydantic-core==2.23.4^). Проверьте:
+    echo      .venv\Scripts\python -c "import sys; print(sys.version)"
+    echo      Если версия выше 3.12 - выполните:  rmdir /s /q .venv  и затем
+    echo      scripts\make_env.bat ^(он сам подберёт Python 3.10-3.12^).
     echo   2) Возможна блокировка файла _pydantic_core.pyd антивирусом:
     echo      откройте "Безопасность Windows" -> "Защита от вирусов" ->
     echo      "Журнал защиты" и восстановите/разрешите файл, либо добавьте
     echo      папку проекта в исключения. Отключать антивирус НЕ требуется.
-    echo   3) Крайний случай: rmdir /s /q .venv и заново scripts\make_env.bat
     pause
     exit /b 1
 )
