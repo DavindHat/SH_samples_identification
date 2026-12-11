@@ -4,21 +4,20 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QCheckBox,
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QMainWindow,
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -32,6 +31,7 @@ from .config_editor import ConfigEditorDialog, InlineConfigPanel
 from .history_tab import HistoryTab
 from .results import export_csv, export_xlsx_full, result_to_records
 from .results_tab import ResultsTab
+from .scan_gallery import ScanGallery
 
 IMAGE_FILTER = "Изображения (*.jpg *.jpeg *.png *.tif *.tiff *.bmp);;Все файлы (*)"
 
@@ -39,7 +39,7 @@ IMAGE_FILTER = "Изображения (*.jpg *.jpeg *.png *.tif *.tiff *.bmp);;
 class _JsonLoaderWorker(QThread):
     """Загрузка JSON-результата вне UI-потока."""
 
-    done = Signal(object, str)  # ScanResult | None, error
+    done = Signal(object, str)  # ScanResult | None, текст ошибки
 
     def __init__(self, path: str, parent=None):
         super().__init__(parent)
@@ -54,6 +54,9 @@ class _JsonLoaderWorker(QThread):
 
 
 class MainWindow(QMainWindow):
+    #: сторона квадрата миниатюры в галерее сканов (px)
+    THUMB_BOX = 128
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("SH Analyzer — анализ зон самовосстановления")
@@ -114,13 +117,12 @@ class MainWindow(QMainWindow):
 
         files_box = QGroupBox("Сканы для анализа")
         flay = QVBoxLayout(files_box)
-        self.file_list = QListWidget()
-        self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.file_list.viewport().setAcceptDrops(True)
-        self.file_list.viewport().dragEnterEvent = self._drag_enter
-        self.file_list.viewport().dropEvent = self._drop_event
-        self.file_list.itemDoubleClicked.connect(lambda *_: self._show_selected_file())
-        flay.addWidget(self.file_list, 1)
+
+        # галерея вместо списка: плитки-иконки с миниатюрами и подписью имени файла
+        self.file_list = ScanGallery(thumb_box=self.THUMB_BOX)
+        self.file_list.scanActivated.connect(self._show_scan_by_path)
+        self.file_list.urlsDropped.connect(self._on_urls_dropped)
+        self.file_list.countChanged.connect(self._on_scan_count_changed)
 
         row = QHBoxLayout()
         b1 = QPushButton("Добавить файлы…")
@@ -134,9 +136,16 @@ class MainWindow(QMainWindow):
         for b in (b1, b2, b3, b4):
             row.addWidget(b)
         row.addStretch(1)
+        self.lbl_gallery_count = QLabel("сканов: 0")
+        self.lbl_gallery_count.setProperty("dim", True)
+        row.addWidget(self.lbl_gallery_count)
         flay.addLayout(row)
-        hint = QLabel("Можно перетаскивать файлы/папки прямо в список.")
+        flay.addWidget(self.file_list, 1)
+        hint = QLabel("Можно перетаскивать файлы/папки прямо в галерею. "
+                      "Клик — выделение (Ctrl/Shift — несколько), двойной клик — предпросмотр, "
+                      "Delete — убрать выбранные.")
         hint.setProperty("dim", True)
+        hint.setWordWrap(True)
         flay.addWidget(hint)
         lay.addWidget(files_box, 2)
 
