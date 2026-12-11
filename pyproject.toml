@@ -6,12 +6,18 @@ build-backend = "setuptools.build_meta"
 name = "sh-analyzer"
 version = "0.1.0"
 description = "Анализ зон самовосстановления металлизированной плёнки по сканам"
-requires-python = ">=3.10"
+# Фактически поддерживается Python 3.10-3.12 (см. README): для 3.13+ нет
+# готовых бинарных wheels pydantic-core==2.23.4, и установка требует Rust.
+requires-python = ">=3.10,<3.13"
 dependencies = [
     "numpy>=2.1,<3",
     "opencv-python>=4.11,<5",
     "scipy>=1.14.1,<2",
-    "pydantic>=2.9.2,<3",
+    # Строго согласованная пара (pydantic 2.9.2 требует ровно pydantic-core 2.23.4).
+    # Для Windows x64 / Python 3.10-3.12 есть готовые бинарные wheels; установка —
+    # с --only-binary=:all: (см. scripts/*.bat), чтобы не собирать pydantic-core из исходников.
+    "pydantic==2.9.2",
+    "pydantic-core==2.23.4",
     "pydantic-settings>=2.6,<3",
     "PyYAML>=6.0.2,<7",
     "huey>=2.5.3,<3",
@@ -21,8 +27,12 @@ dependencies = [
     "pandas>=2.2.3,<3",
 ]
 
+[project.optional-dependencies]
+gui = ["PySide6>=6.7,<7"]
+
 [project.scripts]
 sh-analyzer = "sh_analyzer.cli:main"
+sh-analyzer-gui = "sh_analyzer.gui.app:main"
 
 [tool.setuptools.packages.find]
 include = ["sh_analyzer*"]
@@ -37,4 +47,4 @@ ignore = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -p no:libtmux"  # libtmux-плагин ломает сбор на pytest>=9

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import time
 from pathlib import Path
@@ -9,7 +9,8 @@ import numpy as np
 from .contracts.config import Config
 from .contracts.result import Sample, ScanResult
 from .core.geometry import sample_basis
-from .core.imaging import file_sha256, load_bgr, resize_to_max
+from .core.imaging import file_sha256, load_bgr, resize_to_max, save_image
+from .store.reports import export_csv, export_xlsx, zone_records
 from .detect.active_area import active_area
 from .detect.ruler import estimate_scale_from_ruler
 from .detect.samples import detect_samples
@@ -93,8 +94,8 @@ def analyze_scan(path: str | Path, cfg: Config, out_dir: str | Path | None = Non
             d = Path(out_dir) / "debug" / f"{path.stem}_s{i}"
             d.mkdir(parents=True, exist_ok=True)
             for name, m in dbg.items():
-                cv2.imwrite(str(d / f"{name}.png"), m)
-            cv2.imwrite(str(d / "active.png"), act_mask.astype(np.uint8) * 255)
+                save_image(d / f"{name}.png", m)
+            save_image(d / "active.png", act_mask.astype(np.uint8) * 255)
 
     t5 = time.perf_counter()
 
@@ -128,12 +129,22 @@ def analyze_scan(path: str | Path, cfg: Config, out_dir: str | Path | None = Non
         if cfg.output.save_overlay:
             overlay = draw_overlay(bgr, samples_out, cfg, s, active_masks)
             p = out / f"{path.stem}_overlay.png"
-            cv2.imwrite(str(p), overlay)
+            save_image(p, overlay)
             res.artifacts["overlay"] = str(p)
 
         if cfg.output.save_json:
             p = out / f"{path.stem}.json"
             res.save_json(p)
             res.artifacts["json"] = str(p)
+
+        if cfg.output.save_csv:
+            p = out / f"{path.stem}_zones.csv"
+            export_csv(zone_records(res), p)
+            res.artifacts["csv"] = str(p)
+
+        if cfg.output.save_xlsx:
+            p = out / f"{path.stem}_report.xlsx"
+            export_xlsx(res, p)
+            res.artifacts["xlsx"] = str(p)
 
     return res

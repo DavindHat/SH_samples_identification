@@ -47,10 +47,38 @@ class _EnqueueWorker(QThread):
         self.done.emit(self.op_id, results)
 
 
+class _LocalRunWorker(QThread):
+    """Синхронный анализ списка сканов в рабочем потоке (без воркера Huey)."""
+
+    done = Signal(str, list)  # op_id, [(path, result_dict | None, error | None), ...]
+
+    def __init__(self, op_id: str, paths: list[str], cfg_dict: dict, out_dir: str, parent=None):
+        super().__init__(parent)
+        self.op_id = op_id
+        self.paths = paths
+        self.cfg_dict = cfg_dict
+        self.out_dir = out_dir
+
+    def run(self):  # noqa: D102
+        from ..contracts.config import Config
+        from ..pipeline import analyze_scan
+
+        results = []
+        for p in self.paths:
+            try:
+                cfg = Config.model_validate(self.cfg_dict)
+                res = analyze_scan(p, cfg, self.out_dir)
+                results.append((p, res.model_dump(mode="json"), None))
+            except Exception as e:  # noqa: BLE001
+                results.append((p, None, f"{type(e).__name__}: {e}"))
+        self.done.emit(self.op_id, results)
+
+
 class QueueBridge(QObject):
     """Одноразовый мост к очереди Huey для главного окна."""
 
     enqueued = Signal(str, list)      # op_id, [(path, task_id, error)]
+    localDone = Signal(str, list)     # op_id, [(path, result_dict, error)] — «Обработать сейчас»
     taskFinished = Signal(dict)       # строка журнала истории (done/error)
     workerStarted = Signal(bool, str)
 
@@ -62,6 +90,7 @@ class QueueBridge(QObject):
         self._primed = False
         self._timer = None
         self._enqueue_threads: list[_EnqueueWorker] = []
+        self._local_threads: list[_LocalRunWorker] = []
         self._worker_proc: subprocess.Popen | None = None
 
     # ---------- постановка задач ----------
@@ -89,6 +118,26 @@ class QueueBridge(QObject):
             self._enqueue_threads.remove(t)
         self.enqueued.emit(op_id, results)
 
+    # ---------- синхронный запуск («Обработать сейчас») ----------
+
+    def run_local(self, paths: list[str | Path], cfg: Config,
+                  out_dir: str | Path, op_id: str = "") -> None:
+        """Анализ сканов в фоновом потоке этого процесса (без воркера Huey)."""
+        if not paths:
+            return
+        w = _LocalRunWorker(op_id or f"local:{len(paths)}",
+                            [str(p) for p in paths], cfg.model_dump(),
+                            str(out_dir), parent=self)
+        w.done.connect(self._on_local_done)
+        self._local_threads.append(w)
+        w.start()
+
+    def _on_local_done(self, op_id: str, results: list) -> None:
+        for t in [t for t in self._local_threads if t.isFinished()]:
+            t.deleteLater()
+            self._local_threads.remove(t)
+        self.localDone.emit(op_id, results)
+
     # ---------- отслеживание завершения ----------
 
     def start_polling(self) -> None:
@@ -107,13 +156,19 @@ class QueueBridge(QObject):
             self._timer.stop()
 
     def poll_finished(self) -> None:
-        """Проверить журнал истории и послать сигнал по новым завершённым задачам."""
+        """Проверить журнал/папку результатов и послать сигнал по новым завершённым задачам."""
         try:
             from ..queue.task import list_history
 
             rows = list_history(limit=300)
         except Exception:  # noqa: BLE001
             return
+        try:
+            from .history_tab import HistoryTab
+
+            rows = HistoryTab._merge_file_results(rows)
+        except Exception:  # noqa: BLE001
+            pass
         if not self._primed:
             # При старте не считаем «новыми» уже завершённые ранее задачи
             self._seen = {r["task_id"] for r in rows if r.get("status") != "queued"}
@@ -129,9 +184,9 @@ class QueueBridge(QObject):
 
     def cancel(self, task_id: str) -> bool:
         try:
-            from ..queue.task import huey
+            from ..queue.task import cancel_task
 
-            return bool(huey.cancel_by_task_id(task_id))
+            return cancel_task(task_id)
         except Exception:  # noqa: BLE001
             return False
 
@@ -139,7 +194,7 @@ class QueueBridge(QObject):
         try:
             from ..queue.task import huey
 
-            return len(list(huey.pending()))
+            return int(huey.pending_count())
         except Exception:  # noqa: BLE001
             return 0
 
