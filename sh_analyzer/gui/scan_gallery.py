@@ -81,10 +81,8 @@ class ScanTile(QFrame):
         lay.addStretch(1)
 
         self.setFixedWidth(max(self.thumb_box + 28, 152))
-        add_shadow(self)
-        self._apply_style()
 
-        # крестик удаления — виден у выбранной плитки
+        # крестик удаления — виден у выбранной плитки (создан до первой стилизации)
         self.btn_remove = QLabel("✕", self)
         self.btn_remove.setObjectName("TileRemove")
         self.btn_remove.setFixedSize(20, 20)
@@ -92,6 +90,9 @@ class ScanTile(QFrame):
         self.btn_remove.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_remove.setVisible(False)
         self.btn_remove.raise_()
+
+        add_shadow(self)
+        self._apply_style()
 
     # ------------------------------------------------------------- содержимое
     def _size_text(self) -> str:
@@ -199,11 +200,12 @@ class ScanGallery(QWidget):
 
         self.host = QWidget(self.scroll)
         self.host.setObjectName("ScanGalleryHost")
-        self.flow = FlowLayout(self.host, margin=8, hspacing=10, vspacing=10)
-
+        # единственная раскладка хоста — вертикальная; flow вложен в неё
         host_lay = QVBoxLayout(self.host)
         host_lay.setContentsMargins(0, 0, 0, 0)
         host_lay.setSpacing(6)
+
+        self.flow = FlowLayout(hspacing=10, vspacing=10)
         host_lay.addLayout(self.flow, 0)
 
         self.empty_hint = QLabel(
@@ -222,7 +224,6 @@ class ScanGallery(QWidget):
         outer.addWidget(self.scroll, 1)
 
         # галерея растёт вместе с числом плиток, но не выше MAX_HEIGHT
-        self.flow.heightForWidthChanged.connect(self._update_height)
         self.setMinimumHeight(140)
         self._update_height()
 
@@ -244,6 +245,10 @@ class ScanGallery(QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
+        self._update_height()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
         self._update_height()
 
     # ------------------------------------------------------------ drag & drop
@@ -360,6 +365,17 @@ class ScanGallery(QWidget):
         self.clear_selection()
         tile.setSelected(True)
         self._last_clicked = tile
+
+    def select_range_to(self, tile: ScanTile) -> None:
+        """Расширить выделение от якоря до ``tile`` (клавиша Shift)."""
+        anchor = self._last_clicked
+        if anchor not in self.tiles:
+            self.select_only(tile)
+            self._last_clicked = tile
+            return
+        lo, hi = sorted((self.tiles.index(anchor), self.tiles.index(tile)))
+        for t in self.tiles[lo:hi + 1]:
+            t.setSelected(True)
 
     def _focused_tile(self) -> ScanTile | None:
         sel = [t for t in self.tiles if t.selected]

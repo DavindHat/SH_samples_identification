@@ -4,10 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QAbstractTableModel, Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
-from PySide6.QtWidgets import QAbstractTableModel
 
 from ..contracts.result import ScanResult
 from .theme import WARN
