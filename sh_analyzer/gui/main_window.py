@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from ..contracts.config import Config
 from ..contracts.result import ScanResult
+from ..core.imaging import IMAGE_EXT
 from ..settings import get_settings
 from .bridge import QueueBridge
 from .config_editor import ConfigEditorDialog, InlineConfigPanel
@@ -34,6 +35,8 @@ from .results_tab import ResultsTab
 from .scan_gallery import ScanGallery
 
 IMAGE_FILTER = "Изображения (*.jpg *.jpeg *.png *.tif *.tiff *.bmp);;Все файлы (*)"
+#: допустимые расширения сканов (множество из ядра приложения)
+IMAGE_EXTS = set(IMAGE_EXT)
 
 
 class _JsonLoaderWorker(QThread):
@@ -192,13 +195,20 @@ class MainWindow(QMainWindow):
 
     def _drop_event(self, event) -> None:
         if event.mimeData().hasUrls():
-            for url in event.mimeData().urls():
-                p = Path(url.toLocalFile())
-                if p.is_dir():
-                    self._add_dir_files(p)
-                elif p.suffix.lower() in (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"):
-                    self._add_file_item(p)
+            self._on_urls_dropped([url.toLocalFile() for url in event.mimeData().urls()])
             event.acceptProposedAction()
+
+    def _on_urls_dropped(self, paths: list) -> None:
+        """Файлы/папки, брошенные прямо в галерею сканов."""
+        for raw in paths:
+            p = Path(raw)
+            if p.is_dir():
+                self._add_dir_files(p)
+            elif p.is_file() and p.suffix.lower() in IMAGE_EXTS:
+                self._add_file_item(p)
+
+    def _on_scan_count_changed(self, n: int) -> None:
+        self.lbl_gallery_count.setText(f"сканов: {n}")
 
     def _add_files(self) -> None:
         fn, _ = QFileDialog.getOpenFileNames(self, "Выберите сканы", "", IMAGE_FILTER)
@@ -211,22 +221,16 @@ class MainWindow(QMainWindow):
             self._add_dir_files(Path(d))
 
     def _add_dir_files(self, d: Path) -> None:
-        exts = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp")
         for p in sorted(d.iterdir()):
-            if p.is_file() and p.suffix.lower() in exts:
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTS:
                 self._add_file_item(p)
 
     def _add_file_item(self, p: Path) -> None:
-        for i in range(self.file_list.count()):
-            if self.file_list.item(i).data(Qt.ItemDataRole.UserRole) == str(p):
-                return
-        self.file_list.addItem(str(p))
-        item = self.file_list.item(self.file_list.count() - 1)
-        item.setData(Qt.ItemDataRole.UserRole, str(p))
+        # галерея сама пропускает дубликаты; плитка появляется с миниатюрой и подписью
+        self.file_list.add_scan(p)
 
     def _remove_selected(self) -> None:
-        for it in self.file_list.selectedItems():
-            self.file_list.takeItem(self.file_list.row(it))
+        self.file_list.remove_selected()
 
     def _pick_out_dir(self) -> None:
         d = QFileDialog.getExistingDirectory(self, "Папка результатов", self.out_edit.text())
@@ -244,11 +248,9 @@ class MainWindow(QMainWindow):
     # ---------------- запуск через очередь ----------------
 
     def _enqueue_all(self) -> None:
-        paths = [self.file_list.item(i).data(Qt.ItemDataRole.UserRole)
-                 for i in range(self.file_list.count())]
-        paths = [p for p in paths if p]
+        paths = self.file_list.paths()
         if not paths:
-            QMessageBox.information(self, "Нет файлов", "Добавьте сканы в список.")
+            QMessageBox.information(self, "Нет файлов", "Добавьте сканы в галерею.")
             return
         cfg = self.inline_panel.apply(self.cfg)
         self.cfg = cfg
@@ -296,10 +298,14 @@ class MainWindow(QMainWindow):
         self._task_files.pop(tid, None)
 
     def _show_selected_file(self) -> None:
-        it = self.file_list.currentItem()
-        if not it:
+        p = self.file_list.current_path()
+        if not p:
             return
-        p = Path(it.data(Qt.ItemDataRole.UserRole))
+        self._show_scan_by_path(p)
+
+    def _show_scan_by_path(self, path: str | Path) -> None:
+        """Двойной клик по плитке галереи / «Открыть предпросмотр»."""
+        p = Path(path)
         if p.exists():
             self.results_tab.show_result(_preview_result(p))
 
