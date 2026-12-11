@@ -7,18 +7,17 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QCheckBox,
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QMainWindow,
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -26,20 +25,24 @@ from PySide6.QtWidgets import (
 
 from ..contracts.config import Config
 from ..contracts.result import ScanResult
+from ..core.imaging import IMAGE_EXT
 from ..settings import get_settings
 from .bridge import QueueBridge
 from .config_editor import ConfigEditorDialog, InlineConfigPanel
 from .history_tab import HistoryTab
 from .results import export_csv, export_xlsx_full, result_to_records
 from .results_tab import ResultsTab
+from .scan_gallery import ScanGallery
 
 IMAGE_FILTER = "Изображения (*.jpg *.jpeg *.png *.tif *.tiff *.bmp);;Все файлы (*)"
+#: допустимые расширения сканов (множество из ядра приложения)
+IMAGE_EXTS = set(IMAGE_EXT)
 
 
 class _JsonLoaderWorker(QThread):
     """Загрузка JSON-результата вне UI-потока."""
 
-    done = Signal(object, str)  # ScanResult | None, error
+    done = Signal(object, str)  # ScanResult | None, текст ошибки
 
     def __init__(self, path: str, parent=None):
         super().__init__(parent)
@@ -54,6 +57,9 @@ class _JsonLoaderWorker(QThread):
 
 
 class MainWindow(QMainWindow):
+    #: сторона квадрата миниатюры в галерее сканов (px)
+    THUMB_BOX = 128
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("SH Analyzer — анализ зон самовосстановления")
@@ -137,13 +143,12 @@ class MainWindow(QMainWindow):
 
         files_box = QGroupBox("Сканы для анализа")
         flay = QVBoxLayout(files_box)
-        self.file_list = QListWidget()
-        self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.file_list.viewport().setAcceptDrops(True)
-        self.file_list.viewport().dragEnterEvent = self._drag_enter
-        self.file_list.viewport().dropEvent = self._drop_event
-        self.file_list.itemDoubleClicked.connect(lambda *_: self._show_selected_file())
-        flay.addWidget(self.file_list, 1)
+
+        # галерея вместо списка: плитки-иконки с миниатюрами и подписью имени файла
+        self.file_list = ScanGallery(thumb_box=self.THUMB_BOX)
+        self.file_list.scanActivated.connect(self._show_scan_by_path)
+        self.file_list.urlsDropped.connect(self._on_urls_dropped)
+        self.file_list.countChanged.connect(self._on_scan_count_changed)
 
         row = QHBoxLayout()
         b1 = QPushButton("Добавить файлы…")
@@ -157,9 +162,16 @@ class MainWindow(QMainWindow):
         for b in (b1, b2, b3, b4):
             row.addWidget(b)
         row.addStretch(1)
+        self.lbl_gallery_count = QLabel("сканов: 0")
+        self.lbl_gallery_count.setProperty("dim", True)
+        row.addWidget(self.lbl_gallery_count)
         flay.addLayout(row)
-        hint = QLabel("Можно перетаскивать файлы/папки прямо в список.")
+        flay.addWidget(self.file_list, 1)
+        hint = QLabel("Можно перетаскивать файлы/папки прямо в галерею. "
+                      "Клик — выделение (Ctrl/Shift — несколько), двойной клик — предпросмотр, "
+                      "Delete — убрать выбранные.")
         hint.setProperty("dim", True)
+        hint.setWordWrap(True)
         flay.addWidget(hint)
         lay.addWidget(files_box, 2)
 
@@ -209,13 +221,20 @@ class MainWindow(QMainWindow):
 
     def _drop_event(self, event) -> None:
         if event.mimeData().hasUrls():
-            for url in event.mimeData().urls():
-                p = Path(url.toLocalFile())
-                if p.is_dir():
-                    self._add_dir_files(p)
-                elif p.suffix.lower() in (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"):
-                    self._add_file_item(p)
+            self._on_urls_dropped([url.toLocalFile() for url in event.mimeData().urls()])
             event.acceptProposedAction()
+
+    def _on_urls_dropped(self, paths: list) -> None:
+        """Файлы/папки, брошенные прямо в галерею сканов."""
+        for raw in paths:
+            p = Path(raw)
+            if p.is_dir():
+                self._add_dir_files(p)
+            elif p.is_file() and p.suffix.lower() in IMAGE_EXTS:
+                self._add_file_item(p)
+
+    def _on_scan_count_changed(self, n: int) -> None:
+        self.lbl_gallery_count.setText(f"сканов: {n}")
 
     def _add_files(self) -> None:
         fn, _ = QFileDialog.getOpenFileNames(self, "Выберите сканы", "", IMAGE_FILTER)
@@ -228,22 +247,16 @@ class MainWindow(QMainWindow):
             self._add_dir_files(Path(d))
 
     def _add_dir_files(self, d: Path) -> None:
-        exts = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp")
         for p in sorted(d.iterdir()):
-            if p.is_file() and p.suffix.lower() in exts:
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTS:
                 self._add_file_item(p)
 
     def _add_file_item(self, p: Path) -> None:
-        for i in range(self.file_list.count()):
-            if self.file_list.item(i).data(Qt.ItemDataRole.UserRole) == str(p):
-                return
-        self.file_list.addItem(str(p))
-        item = self.file_list.item(self.file_list.count() - 1)
-        item.setData(Qt.ItemDataRole.UserRole, str(p))
+        # галерея сама пропускает дубликаты; плитка появляется с миниатюрой и подписью
+        self.file_list.add_scan(p)
 
     def _remove_selected(self) -> None:
-        for it in self.file_list.selectedItems():
-            self.file_list.takeItem(self.file_list.row(it))
+        self.file_list.remove_selected()
 
     def _pick_out_dir(self) -> None:
         d = QFileDialog.getExistingDirectory(self, "Папка результатов", self.out_edit.text())
@@ -310,11 +323,9 @@ class MainWindow(QMainWindow):
     # ---------------- запуск через очередь ----------------
 
     def _enqueue_all(self) -> None:
-        paths = [self.file_list.item(i).data(Qt.ItemDataRole.UserRole)
-                 for i in range(self.file_list.count())]
-        paths = [p for p in paths if p]
+        paths = self.file_list.paths()
         if not paths:
-            QMessageBox.information(self, "Нет файлов", "Добавьте сканы в список.")
+            QMessageBox.information(self, "Нет файлов", "Добавьте сканы в галерею.")
             return
         cfg = self.inline_panel.apply(self.cfg)
         self.cfg = cfg
@@ -362,10 +373,14 @@ class MainWindow(QMainWindow):
         self._task_files.pop(tid, None)
 
     def _show_selected_file(self) -> None:
-        it = self.file_list.currentItem()
-        if not it:
+        p = self.file_list.current_path()
+        if not p:
             return
-        p = Path(it.data(Qt.ItemDataRole.UserRole))
+        self._show_scan_by_path(p)
+
+    def _show_scan_by_path(self, path: str | Path) -> None:
+        """Двойной клик по плитке галереи / «Открыть предпросмотр»."""
+        p = Path(path)
         if p.exists():
             self.results_tab.show_result(_preview_result(p))
 
